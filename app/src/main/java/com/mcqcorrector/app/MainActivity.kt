@@ -15,7 +15,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -39,6 +41,7 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+    private lateinit var cam: ScanCamera
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermission: PermissionRequest? = null
 
@@ -55,6 +58,20 @@ class MainActivity : AppCompatActivity() {
         }
         fileCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
         fileCallback = null
+    }
+
+    private val askNativeCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showCamera() else callJs("window.__camClosed && window.__camClosed('Camera permission was not given')")
+    }
+
+    private fun showCamera() {
+        cam.view.visibility = View.VISIBLE
+        cam.start()
+    }
+
+    private fun hideCamera() {
+        cam.stop()
+        cam.view.visibility = View.GONE
     }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -75,7 +92,14 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         web = WebView(this)
-        setContentView(web)
+        cam = ScanCamera(this,
+            onPhoto = { b64 -> web.evaluateJavascript("window.__photo && window.__photo('$b64')", null) },
+            onClosed = { cam.view.visibility = View.GONE; callJs("window.__camClosed && window.__camClosed()") })
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(cam.view, LinearLayout.LayoutParams(-1, 0, 1.35f))
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        cam.view.visibility = View.GONE
+        setContentView(root)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
@@ -140,6 +164,16 @@ class MainActivity : AppCompatActivity() {
         else web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    @Suppress("DEPRECATION")
+    @Deprecated("Back button closes the camera first")
+    override fun onBackPressed() {
+        if (cam.view.visibility == View.VISIBLE) {
+            hideCamera(); callJs("window.__camClosed && window.__camClosed()")
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
@@ -173,6 +207,53 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 callJs("window.__ocrDone($qid,'null')")
             }
+        }
+
+        @JavascriptInterface
+        fun startCamera() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) showCamera()
+                else askNativeCamera.launch(Manifest.permission.CAMERA)
+            }
+        }
+
+        @JavascriptInterface
+        fun stopCamera() { runOnUiThread { hideCamera() } }
+
+        /** kind: 1 good, 0 problem, -1 neutral */
+        @JavascriptInterface
+        fun cameraStatus(text: String, kind: Int) {
+            cam.setStatus(text, when (kind) { 1 -> true; 0 -> false; else -> null })
+        }
+
+        /** Copies a file shipped with the app (the printable answer sheet) to Downloads and offers to open it. */
+        @JavascriptInterface
+        fun saveAsset(name: String, mime: String): String {
+            return try {
+                val bytes = assets.open(name).use { it.readBytes() }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, mime)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return "error:could not create the file"
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    runOnUiThread {
+                        try {
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }, "Open"))
+                        } catch (_: Exception) {}
+                    }
+                    "Saved to Downloads/$name"
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                    val f = File(dir, name); f.writeBytes(bytes)
+                    "Saved to ${f.absolutePath}"
+                }
+            } catch (e: Exception) { "error:" + (e.message ?: "could not save") }
         }
 
         @JavascriptInterface

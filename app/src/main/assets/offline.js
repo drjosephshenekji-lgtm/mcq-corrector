@@ -68,6 +68,17 @@
   window.offlineRead = async (blob) => {
     await waitCv();
     const canvas = await blobToCanvas(blob);
+    if(window.__sheetType === 'bubble'){
+      const b = window.OMR.bubble(canvas);
+      if(!b.ok) return {is_exam_page:false, reason:b.reason};
+      const n = Math.min(window.__nQ || 30, b.rows.length);
+      const notes = {multiple:'More than one circle shaded', unclear:'Faint or partly shaded circle'};
+      return {is_exam_page:true, has_header:true, model:b.model, name:null, student_number:b.number,
+        nameImg:b.nameStrip.toDataURL('image/jpeg', .7), previewUrl:small(b.preview, 760, .75),
+        questions:b.rows.slice(0, n).map((x, i) => ({q:i + 1, answer:x.answer, status:x.status, marked:x.marked, note:notes[x.status] || ''})),
+        issues:[b.okOrient ? '' : 'Sheet orientation unsure — check the answers.', b.modelStatus === 'multiple' ? 'Both models shaded.' : '',
+          b.rows.slice(n).some(x => x.status !== 'blank') ? 'There are marks after the last question.' : ''].filter(Boolean).join(' ')};
+    }
     const r = window.OMR.analyze(canvas);
     if(!r || !r.ok) return {is_exam_page:false, reason:(r && r.reason) || 'No answer table found.'};
     const hasHeader = r.aboveInk > 0.06;

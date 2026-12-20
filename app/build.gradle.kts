@@ -13,8 +13,8 @@ android {
         applicationId = "com.mcqcorrector.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -67,4 +67,10 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     // on-device text recognition (bundled model, works offline)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // phone camera: full-resolution portrait photos, autofocus, flash
+    val camerax = "1.3.4"
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
 }

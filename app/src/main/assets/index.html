@@ -68,6 +68,7 @@ main{max-width:1100px;margin:auto;padding:16px}
 <main>
 <section id="v-scan">
  <div>
+  <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="c-mute" style="font-size:14px">Sheet: <b id="sheetNow"></b></span><button id="sheetSwitch" style="min-height:36px">Change</button></div>
   <div class="cue" id="cue">Show page 1 of the first student<small id="cueSub">Hold the sheet flat inside the frame. It is captured when steady.</small></div>
   <div class="cam hide" id="camBox">
    <video id="video" playsinline muted></video><div class="guide"></div><div class="flash" id="flash"></div>
@@ -140,7 +141,12 @@ main{max-width:1100px;margin:auto;padding:16px}
 <section id="v-set" class="hide">
  <div class="panel">
   <h2 style="font-size:20px;margin-bottom:12px">Exam</h2>
-  <div class="f"><span class="lb">Pages per student</span><div class="seg" id="pagesSeg"><button data-v="1">1 page</button><button data-v="2">2 pages</button></div></div>
+  <div class="f"><span class="lb">Answer sheet type</span><div class="seg" id="sheetSeg"><button data-sheet="bubble">Bubble answer sheet</button><button data-sheet="paper">Question paper (circled letters)</button></div>
+   <span class="c-mute" style="font-size:13px" id="sheetHelp"></span>
+   <div class="row hide" id="sheetGet" style="margin-top:6px"><button id="getSheet">Get the printable answer sheet (PDF)</button><span class="c-mute" style="font-size:13px" id="sheetMsg"></span></div></div>
+  <div class="f"><span class="lb">Class list (optional)</span><div class="row"><input type="file" accept=".csv,.txt,text/csv,text/plain" id="rosterFile" class="hide"><button id="rosterBtn">Load class list (number, name)</button><button id="rosterClear">Clear</button></div>
+   <span class="c-mute" style="font-size:13px" id="rosterMsg"></span></div>
+  <div class="f" id="pagesBox"><span class="lb">Pages per student</span><div class="seg" id="pagesSeg"><button data-v="1">1 page</button><button data-v="2">2 pages</button></div></div>
   <div class="f"><label for="fullMark">Full mark</label><input id="fullMark" type="number" min="1" step="1" inputmode="numeric"></div>
   <div class="f"><label for="passMark">Pass mark</label><input id="passMark" type="number" min="0" step="1" inputmode="numeric"></div>
   <div class="f"><label for="quality">Reading accuracy</label><select id="quality"><option value="complex">Highest (slower, recommended)</option><option value="default">Standard (faster)</option></select></div>
@@ -191,6 +197,7 @@ dialog::backdrop{background:rgba(5,10,30,.6)}
 <script src="jszip.min.js"></script>
 <script src="opencv.js" async></script>
 <script src="omr.js"></script>
+<script src="bubble.js"></script>
 <script src="offline.js"></script>
 <script>
 {
@@ -200,7 +207,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const L = ['A','B','C','D'];
 
 /* ---------- state ---------- */
-let S = {pages:2, fullMark:30, passMark:15, quality:'complex', keys:JSON.parse(JSON.stringify(BUILTIN))};
+let S = {pages:2, sheet:'paper', roster:{}, fullMark:30, passMark:15, quality:'complex', keys:JSON.parse(JSON.stringify(BUILTIN))};
 let students = [];          // {id,seq,name,number,model,pages:[page],over:{},ack:false,created}
 const imgs = new Map();     // pageId -> object URL (this session only)
 const prevs = new Map();    // pageId -> picture of the reading (offline mode)
@@ -236,6 +243,10 @@ async function dropStudent(id){ const c = col(); if(c) try{ await c.doc('st_' + 
 
 /* ---------- keys / grading ---------- */
 const N = () => Math.max(S.keys.A.length, S.keys.B.length, 1);
+const bubble = () => S.sheet === 'bubble';
+const pagesPer = () => bubble() ? 1 : S.pages;
+const rosterName = num => (num && S.roster && S.roster[num]) || '';
+function shareState(){ window.__sheetType = S.sheet; window.__nQ = N(); }
 function keyOf(model, q){ return S.keys[model]?.[q-1]?.k || null; }
 
 function merged(st){
@@ -265,7 +276,8 @@ function grade(st){
   if(!st.model) flags.push('Exam model (A or B) was not recognised. Choose it below.');
   if(!st.name) flags.push(window.offlineRead ? 'Type the student’s name (their handwriting is shown below).' : 'Name could not be read. Type it below.');
   if(!st.number) flags.push('Student number could not be read. Type it below.');
-  if(!st.manual && S.pages === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
+  else if(/\?/.test(st.number)) flags.push('A digit of the student number is unclear (shown as ?). Check it below.');
+  if(!st.manual && pagesPer() === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
   for(const p of st.pages) if(p.modelSeen && st.model && p.modelSeen !== st.model) flags.push(`Page ${p.no} looks like model ${p.modelSeen}, but the student is set to model ${st.model}. It may belong to another student.`);
   if(st.orphan) flags.push('A page 2 was scanned with no page 1 before it.');
   if(dup.length) flags.push('Questions read twice (two scans of the same page?): ' + [...new Set(dup)].join(', '));
@@ -362,7 +374,7 @@ function assignReady(){
     nextAssign++;
     if(res.err){
       c.state = res.err.code === 'not_granted' ? 'Reading was not allowed' : 'Could not read: ' + (res.err.message || 'error');
-      c.bad = true; c.retry = res; continue;
+      c.bad = true; c.retry = res; camSay(c.state, 0); continue;
     }
     place(res.pid, res.r, c);
   }
@@ -379,10 +391,10 @@ function newStudent(){
   return {id:Math.random().toString(36).slice(2,10), seq:students.reduce((m, s) => Math.max(m, s.seq), 0) + 1, name:'', number:'', model:null, pages:[], over:{}, ack:false, created:Date.now()};
 }
 function place(pid, r, c){
-  if(!r || r.is_exam_page === false){ c.state = r && r.reason ? r.reason : 'Not an answer sheet — skipped'; c.bad = true; return; }
+  if(!r || r.is_exam_page === false){ c.state = r && r.reason ? r.reason : 'Not an answer sheet — skipped'; c.bad = true; camSay(c.state, 0); return; }
   if(r.previewUrl) prevs.set(pid, r.previewUrl);
   let st;
-  const isFirst = S.pages === 1 || r.has_header;
+  const isFirst = pagesPer() === 1 || r.has_header;
   if(isFirst){
     if(pending){ const p = students.find(s => s.id === pending); pending = null; if(p) saveStudent(p); }
     st = newStudent(); students.push(st);
@@ -391,7 +403,8 @@ function place(pid, r, c){
     st.model = r.model === 'A' || r.model === 'B' ? r.model : null;
     if(r.nameImg) st.nameImg = r.nameImg;
     st.pages.push(pageFrom(pid, r, 1));
-    if(S.pages === 2) pending = st.id;
+    if(!st.name) st.name = rosterName(st.number);
+    if(pagesPer() === 2) pending = st.id;
   } else {
     st = pending && students.find(s => s.id === pending);
     if(!st){ st = newStudent(); st.orphan = true; students.push(st); st.model = r.model === 'A' || r.model === 'B' ? r.model : null; }
@@ -403,6 +416,7 @@ function place(pid, r, c){
   }
   const g = grade(st);
   c.who = st.id; c.bad = g.review;
+  camSay(`${g.review ? '⚠ ' : '✓ '}${st.name || st.number || 'Student ' + st.seq} · ${st.model ? 'Model ' + st.model : 'model?'} · ${g.score}/${g.n}` + (g.review ? ' · check later' : ''), g.review ? 0 : 1);
   c.state = `${st.name || 'Name not read'} · page ${st.pages.at(-1).no}` + (g.review ? ' · needs review' : '');
   saveStudent(st);
 }
@@ -412,7 +426,14 @@ let stream = null, tick = null;
 const thumb = document.createElement('canvas'); thumb.width = 64; thumb.height = 86;
 const tctx = thumb.getContext('2d', {willReadFrequently:true});
 let prev = null, lastCap = null, still = 0, moved = true;
+function camSay(text, kind){ try { window.AndroidBridge?.cameraStatus?.(String(text), kind); } catch(e){} }
+window.__photo = b64 => {
+  const bin = atob(b64), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  enqueue(new Blob([u], {type:'image/jpeg'}));
+};
+window.__camClosed = msg => { $('noCam').classList.remove('hide'); if(msg) $('camMsg').textContent = msg; };
 async function startCam(){
+  if(window.AndroidBridge?.startCamera){ AndroidBridge.startCamera(); drawCue(); return; }
   $('camMsg').textContent = 'Starting camera…';
   try {
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1920}, height:{ideal:2560}}, audio:false});
@@ -473,9 +494,10 @@ function drawCue(){
   let t, s;
   const p = pending && students.find(x => x.id === pending);
   if(p){ t = `Now page 2 of ${p.name || (p.number ? 'student ' + p.number : 'this student')}`; s = p.number ? 'Number ' + p.number : 'Flip the sheet.'; }
-  else if(running || waitQ.length){ t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = `${running + waitQ.length} page(s) being read…`; }
-  else { t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = 'Hold the sheet flat inside the frame. It is captured when steady.'; }
-  if(running || waitQ.length || results.size){ if(!p && S.pages === 2 && caps[0] && !caps[0].who && !caps[0].bad) s = 'Wait for the last page to be read before page 2…'; }
+  else if(running || waitQ.length){ t = pagesPer() === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = `${running + waitQ.length} page(s) being read…`; }
+  else { t = pagesPer() === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = 'Hold the sheet flat inside the frame. It is captured when steady.'; }
+  if(p) camSay(t, -1);
+  if(running || waitQ.length || results.size){ if(!p && pagesPer() === 2 && caps[0] && !caps[0].who && !caps[0].bad) s = 'Wait for the last page to be read before page 2…'; }
   $('cue').firstChild.textContent = t; $('cueSub').textContent = s;
 }
 function drawQueue(){
@@ -517,6 +539,13 @@ function drawKeys(){
 }
 function drawSetup(){
   document.querySelectorAll('#pagesSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.pages)));
+  document.querySelectorAll('#sheetSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sheet === S.sheet)));
+  $('pagesBox').classList.toggle('hide', bubble());
+  $('sheetHelp').textContent = bubble() ? 'Students shade circles on the printed answer sheet. The number and model are shaded too, so reading is fast and exact.' : 'Students circle letters on the question paper itself. Works, but less reliable than the bubble sheet.';
+  $('sheetGet').classList.toggle('hide', !(bubble() && window.AndroidBridge?.saveAsset));
+  const rn = Object.keys(S.roster || {}).length; $('rosterMsg').textContent = rn ? `${rn} students loaded — names are filled in from the student number.` : 'A CSV file with the student number and name on each line. Names are then filled in automatically.';
+  $('sheetNow').textContent = bubble() ? 'Bubble answer sheet' : 'Question paper';
+  shareState();
   $('fullMark').value = S.fullMark; $('passMark').value = S.passMark; if($('quality')) $('quality').value = S.quality;
   drawKeys();
 }
@@ -602,23 +631,39 @@ document.addEventListener('click', async e => {
     } catch(err){ t.textContent = 'Failed — try again'; t.disabled = false; }
   }
   if(t.dataset.dx) $('dx' + t.dataset.dx).click();
+  if(t.parentElement?.id === 'sheetSeg'){ S.sheet = t.dataset.sheet; saveSettings(); drawSetup(); drawResults(); drawCue(); }
+  if(t.id === 'sheetSwitch'){ S.sheet = bubble() ? 'paper' : 'bubble'; saveSettings(); drawSetup(); drawCue(); }
+  if(t.id === 'getSheet'){ const r = AndroidBridge.saveAsset('AnswerSheet.pdf', 'application/pdf'); $('sheetMsg').textContent = r.startsWith('error:') ? 'Could not save: ' + r.slice(6) : r; }
+  if(t.id === 'rosterBtn') $('rosterFile').click();
+  if(t.id === 'rosterClear'){ S.roster = {}; saveSettings(); drawSetup(); }
   if(t.parentElement?.id === 'pagesSeg'){ S.pages = +t.dataset.v; saveSettings(); drawSetup(); drawResults(); drawCue(); }
 });
 document.addEventListener('change', async e => {
   const el = e.target;
   if(el.id === 'eName' && cur){ cur.name = el.value.trim(); saveStudent(cur); drawResults(); }
-  if(el.id === 'eNum' && cur){ cur.number = el.value.replace(/\D/g,''); saveStudent(cur); drawDialog(); drawResults(); }
+  if(el.id === 'eNum' && cur){ cur.number = el.value.replace(/\D/g,''); if(!cur.name) cur.name = rosterName(cur.number); saveStudent(cur); drawDialog(); drawResults(); }
   if(el.id === 'eModel' && cur){ cur.model = el.value || null; saveStudent(cur); drawDialog(); drawResults(); }
   if(el.dataset.ks){
     const m = el.dataset.ks; const v = el.value.toUpperCase().replace(/[^ABCD]/g, '');
     const arr = v.split('').map((k, i) => ({k, s:S.keys[m][i]?.s || '', o:S.keys[m][i]?.o || []}));
-    S.keys[m] = arr; saveSettings(); drawKeys(); drawResults();
+    S.keys[m] = arr; saveSettings(); drawKeys(); drawResults(); shareState();
   }
   if(el.id?.startsWith('dx') && el.files[0]){
     const m = el.id.slice(2);
     try { S.keys[m] = await parseDocx(el.files[0]); saveSettings(); drawKeys(); drawResults(); $('kmsg' + m).textContent = `Loaded ${S.keys[m].length} answers from ${el.files[0].name}.`; }
     catch(err){ $('kmsg' + m).textContent = 'Could not read that file: ' + (err.message || err); }
     el.value = '';
+  }
+  if(el.id === 'rosterFile' && el.files[0]){
+    const text = await el.files[0].text(); const ro = {}; let n = 0;
+    for(const line of text.split(/\r?\n/)){
+      const cells = line.split(/[,;\t]/).map(c => c.trim().replace(/^"|"$/g, '')).filter(Boolean);
+      const num = cells.find(c => /^\d{4,14}$/.test(c)); const name = cells.find(c => c !== num && /\D/.test(c));
+      if(num && name){ ro[num] = name; n++; }
+    }
+    S.roster = ro; saveSettings();
+    for(const st of students) if(!st.name && ro[st.number]){ st.name = ro[st.number]; saveStudent(st); }
+    drawSetup(); drawResults(); $('rosterMsg').textContent = n ? `${n} students loaded.` : 'No lines with a number and a name were found.'; el.value = '';
   }
   if(el.id === 'fullMark'){ S.fullMark = Math.max(1, +el.value || 30); saveSettings(); drawResults(); }
   if(el.id === 'passMark'){ S.passMark = Math.max(0, +el.value || 0); saveSettings(); drawResults(); }
