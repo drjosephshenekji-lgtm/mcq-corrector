@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MCQ sheet corrector</title>
+<meta name="claude:search" content="A tool that marks multiple-choice exam sheets from camera photos. The teacher sets the answer keys for two exam models, photographs each answer sheet, and the tool reads the circled answers, the handwritten name and number, scores each student and flags unclear or double answers for review. Results export as a CSV file. Also called an OMR scanner or bubble sheet grader.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d3f);--ink:light-dark(#0b1630,#e8ecf6);--mute:light-dark(#5a6683,#9aa6c4);--line:light-dark(#d6dceb,#22335e);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0b7a4b,#4fd39a);--warn:light-dark(#b45f00,#ffb547);--bad:light-dark(#c4122f,#ff6b81)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",sans-serif;line-height:1.1;margin:0}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.ar{font-family:"IBM Plex Sans Arabic",sans-serif}
+.hide{display:none!important}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;border:1px solid currentColor}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}.c-mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--band);color:#fff;padding:14px 16px 0}
+header .top{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:1100px;margin:auto}
+header h1{font-size:24px}
+header .sum{font-size:14px;opacity:.85;text-align:end}
+nav{display:flex;gap:4px;max-width:1100px;margin:12px auto 0}
+nav button{background:transparent;color:#cfd8f0;border:0;border-radius:10px 10px 0 0;padding:0 18px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+</style>
+<header>
+ <div class="top"><h1>MCQ sheet corrector</h1><div class="sum" id="hdrSum">0 students</div></div>
+ <nav role="tablist">
+  <button role="tab" id="t-scan" aria-selected="true">Scan</button>
+  <button role="tab" id="t-res" aria-selected="false">Results</button>
+  <button role="tab" id="t-set" aria-selected="false">Setup</button>
+ </nav>
+</header>
+
+<style>
+#v-scan{display:grid;gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+@media(max-width:820px){#v-scan{grid-template-columns:minmax(0,1fr)}}
+.cue{background:var(--acc);color:#fff;border-radius:14px;padding:14px 16px;font-weight:600;font-size:18px}
+.cue small{display:block;font-weight:400;font-size:14px;opacity:.9}
+.cam{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4;max-height:70vh;margin-top:12px}
+.cam video{width:100%;height:100%;object-fit:contain;display:block}
+.cam .guide{position:absolute;inset:6% 8%;border:3px dashed rgba(255,255,255,.7);border-radius:8px;pointer-events:none}
+.cam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+.cam .meter{position:absolute;left:12px;right:12px;bottom:12px;color:#fff;font-size:14px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px}
+.nocam{border:2px dashed var(--line);border-radius:14px;padding:22px;margin-top:12px;text-align:center}
+.nocam p{margin:0 0 14px;color:var(--mute)}
+.big{min-height:64px;font-size:19px;width:100%;margin-bottom:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.queue{display:grid;gap:8px;margin-top:10px}
+.qi{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.qi img{width:56px;height:72px;object-fit:cover;border-radius:6px;background:#888}
+.qi b{display:block}
+.qi span{font-size:14px;color:var(--mute)}
+</style>
+<main>
+<section id="v-scan">
+ <div>
+  <div class="cue" id="cue">Show page 1 of the first student<small id="cueSub">Hold the sheet flat inside the frame. It is captured when steady.</small></div>
+  <div class="cam hide" id="camBox">
+   <video id="video" playsinline muted></video><div class="guide"></div><div class="flash" id="flash"></div>
+   <div class="meter" id="meter">Starting camera…</div>
+  </div>
+  <div class="row hide" id="camCtl" style="margin-top:10px">
+   <button class="pri" id="shutter">Capture now</button>
+   <label class="row"><input type="checkbox" id="auto" checked style="min-height:auto;width:22px;height:22px"> Auto-capture when steady</label>
+   <button id="camStop">Stop camera</button>
+  </div>
+  <div class="nocam" id="noCam">
+   <p id="camMsg">Use the live camera, or take one photo per page.</p>
+   <button class="pri big" id="camStart">Start live camera</button>
+   <label class="big" style="display:block"><input type="file" accept="image/*" capture="environment" id="snap" class="hide"><button class="big" id="snapBtn" type="button">Take photo of a page</button></label>
+   <input type="file" accept="image/*" multiple id="bulk" class="hide"><button class="big" id="bulkBtn" type="button">Upload photos already taken</button>
+   <p style="margin:6px 0 0;font-size:14px">Uploaded photos are read in the order they were taken. For two-page exams, photograph page 1 then page 2 of each student.</p>
+  </div>
+ </div>
+ <div>
+  <div class="panel">
+   <h2 style="font-size:20px">Latest pages</h2>
+   <p class="c-mute" style="margin:4px 0 0;font-size:14px" id="qStat">Nothing scanned yet.</p>
+   <div class="queue" id="queue"></div>
+  </div>
+ </div>
+</section>
+
+<style>
+#v-res .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{font:700 28px "Red Hat Display";display:block}
+.stat span{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.list{display:grid;gap:8px}
+.st{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;cursor:pointer;text-align:start;min-height:64px;width:100%}
+.st.flag{border-color:var(--warn);border-width:2px}
+.st .n{color:var(--mute);font-size:14px}
+.st .nm{font-weight:600;font-size:17px}
+.st .meta{font-size:13px;color:var(--mute)}
+.st .sc{font:700 22px "Red Hat Display";text-align:end}
+.st .sc small{display:block;font:500 12px "Red Hat Text"}
+</style>
+<section id="v-res" class="hide">
+ <div class="stats">
+  <div class="stat"><b id="sN">0</b><span>students</span></div>
+  <div class="stat"><b id="sR" class="c-warn">0</b><span>need review</span></div>
+  <div class="stat"><b id="sAvg">–</b><span>average mark</span></div>
+  <div class="stat"><b id="sPass">–</b><span>at or above pass mark</span></div>
+ </div>
+ <div class="bar">
+  <div class="row"><label><input type="checkbox" id="onlyFlag" style="min-height:auto;width:20px;height:20px"> Only students needing review</label></div>
+  <div class="row"><button class="pri" id="csvBtn">Download CSV</button><button id="csvCopy">Copy CSV</button></div>
+ </div>
+ <p id="csvMsg" class="c-mute" style="margin:-4px 0 10px;font-size:14px"></p>
+ <div class="list" id="list"></div>
+</section>
+
+<style>
+#v-set{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:820px){#v-set{grid-template-columns:minmax(0,1fr)}}
+.f{display:grid;gap:4px;margin-bottom:14px}
+.f label,.f .lb{font-weight:600;font-size:14px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.keyg{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0}
+.keyg div{border:1px solid var(--line);border-radius:6px;text-align:center;font-size:12px;padding:2px 0}
+.keyg div b{display:block;font-size:16px}
+</style>
+<section id="v-set" class="hide">
+ <div class="panel">
+  <h2 style="font-size:20px;margin-bottom:12px">Exam</h2>
+  <div class="f"><span class="lb">Pages per student</span><div class="seg" id="pagesSeg"><button data-v="1">1 page</button><button data-v="2">2 pages</button></div></div>
+  <div class="f"><label for="fullMark">Full mark</label><input id="fullMark" type="number" min="1" step="1" inputmode="numeric"></div>
+  <div class="f"><label for="passMark">Pass mark</label><input id="passMark" type="number" min="0" step="1" inputmode="numeric"></div>
+  <div class="f"><label for="quality">Reading accuracy</label><select id="quality"><option value="complex">Highest (slower, recommended)</option><option value="default">Standard (faster)</option></select></div>
+  <div class="f hide" id="apiBox"><label for="apiKey">Anthropic API key</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><span class="c-mute" style="font-size:13px" id="apiMsg">Needed to read the sheets. Get one at console.anthropic.com. It stays on this phone.</span></div>
+  <div class="f"><span class="lb">Session</span><div class="row"><button id="clearAll">Delete all scanned students</button></div></div>
+  <p class="c-mute" style="font-size:14px;margin:0" id="saveState"></p>
+ </div>
+ <div class="panel">
+  <h2 style="font-size:20px;margin-bottom:6px">Answer keys</h2>
+  <p class="c-mute" style="margin:0 0 10px;font-size:14px">Load each solved model (.docx with the correct box shaded black), or type the key as letters, one per question.</p>
+  <div id="keyBoxes"></div>
+ </div>
+</section>
+</main>
+
+<style>
+dialog{border:0;padding:0;border-radius:16px;width:min(760px,96vw);max-height:94vh;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgba(5,10,30,.6)}
+.dh{position:sticky;top:0;background:var(--panel);padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center;z-index:1}
+.db{padding:16px;overflow:auto}
+.flags{display:grid;gap:6px;margin-bottom:12px}
+.flags div{border-inline-start:4px solid var(--warn);padding:6px 10px;background:light-dark(#fff6e8,#2a2210);border-radius:6px;font-size:15px}
+.grid2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.ans{display:grid;gap:6px}
+.ar1{display:grid;grid-template-columns:34px 64px minmax(0,1fr);gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
+.ar1.need{border:2px solid var(--warn);background:light-dark(#fff8ee,#231c0c)}
+.ar1 .q{font-weight:700}
+.ar1 .v{font:700 18px "Red Hat Display"}
+.ar1 .x{font-size:13px;color:var(--mute)}
+.pick{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.pick button{min-height:40px;min-width:44px;padding:0 10px}
+.pick button[aria-pressed=true]{background:var(--band);color:#fff}
+.pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.pages figure{margin:0}
+.pages img{width:100%;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.pages figcaption{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:6px}
+#zoomImg{width:100%;display:block}
+</style>
+<dialog id="dlg">
+ <div class="dh"><h3 id="dTitle" style="font-size:20px">Student</h3><button id="dClose">Close</button></div>
+ <div class="db" id="dBody"></div>
+</dialog>
+<dialog id="zoom"><div class="dh"><span>Page image</span><button id="zClose">Close</button></div><img id="zoomImg" alt="Scanned page"></dialog>
+<dialog id="ask"><div class="db"><p id="askText" style="margin-top:0"></p><div class="row" style="justify-content:flex-end"><button id="askNo">Cancel</button><button class="pri" id="askYes">Yes</button></div></div></dialog>
+
+<script src="jszip.min.js"></script>
+<script src="shim.js"></script>
+<script>
+{
+const BUILTIN = {"A": [{"k": "B", "o": ["35–45%", "55–65%", "أكثر من 90%", "7–8%"], "s": "يشكّل حجم البلازما من الحجم الكلي للدم نسبةً تقارب:"}, {"k": "D", "o": ["15–20%", "35–45%", "55–65%", "7–8%"], "s": "يشكّل الدم من وزن الجسم نسبةً تقارب:"}, {"k": "B", "o": ["أقل من 50%", "أكثر من 90%", "نحو 35–45%", "نحو 55%"], "s": "يشكّل الماء من مكونات البلازما نسبةً:"}, {"k": "C", "o": ["يُحضَّر في أنبوب يحوي مانع تخثر", "يحتوي على جميع عوامل التخثر", "لا يحتوي على الفيبرينوجين لاستهلاكه في التخثر", "يُثفَّل فورًا دون انتظار التخثر"], "s": "يختلف المصل (Serum) عن البلازما (Plasma) بأنه:"}, {"k": "B", "o": ["EDTA", "سيترات الصوديوم 3.2%", "ليثيوم هيبارين", "فلوريد الصوديوم"], "s": "الأنبوب المناسب لإجراء فحوص التخثر (PT وPTT والفيبرينوجين) هو الأنبوب الحاوي على:"}, {"k": "C", "o": ["بلازما على ليثيوم هيبارين", "مصل في أنبوب جل فاصل", "دم كامل على سيترات الصوديوم 3.8%", "دم كامل على سيترات الصوديوم 3.2%"], "s": "يُستخدم لقياس سرعة تثفل الكريات الحمراء (ESR):"}, {"k": "A", "o": ["البوتاسيوم ونازعة هيدروجين اللاكتات (LDH)", "الصوديوم والألبومين", "الغلوكوز والكوليسترول", "الفيبرينوجين والصفيحات"], "s": "يؤدي انحلال عينة الدم (Hemolysis) إلى ارتفاع كاذب خاصةً في:"}, {"k": "D", "o": ["60 دقيقة بسرعة 3000 دورة/دقيقة", "دقيقة واحدة بسرعة 500 دورة/دقيقة", "30 دقيقة بسرعة 10000 دورة/دقيقة", "5 دقائق بسرعة 3000 دورة/دقيقة"], "s": "ظروف الثفالة المعتادة لتجنّب انحلال العينة هي:"}, {"k": "A", "o": ["15–30 دقيقة", "1–2 دقيقة", "3–4 ساعات", "24 ساعة"], "s": "لتحضير المصل يُترك الدم ليتخثر طبيعيًا قبل التثفيل مدة:"}, {"k": "C", "o": ["15 دقيقة", "ساعة واحدة", "24 ساعة", "أسبوع"], "s": "يحافظ فلوريد الصوديوم على ثبات تركيز الغلوكوز في العينة مدةً تصل إلى:"}, {"k": "A", "o": ["ساعة واحدة من السحب", "يومين من السحب", "24 ساعة من السحب", "أسبوع من السحب"], "s": "إذا لم يُستخدم الفلوريد، يُفضَّل فصل المصل أو البلازما عن الخلايا خلال:"}, {"k": "D", "o": ["126 ملغ/دل أو أكثر", "100–125 ملغ/دل", "140–199 ملغ/دل", "أقل من 100 ملغ/دل"], "s": "القيمة المرجعية لسكر الدم الصيامي الطبيعي هي:"}, {"k": "B", "o": ["تشخيص السكري", "مرحلة ما قبل السكري (اضطراب السكر الصيامي)", "طبيعي", "نقص سكر الدم"], "s": "مريض قيمة سكره الصيامي 112 ملغ/دل، تُصنَّف حالته على أنها:"}, {"k": "D", "o": ["أقل من 100 ملغ/دل", "بين 100 و125 ملغ/دل", "بين 70 و99 ملغ/دل", "126 ملغ/دل أو أكثر"], "s": "يُشخَّص داء السكري إذا كانت قيمة سكر الدم الصيامي:"}, {"k": "C", "o": ["6 ملغ/دل", "50 ملغ/دل", "100 ملغ/دل", "200 ملغ/دل"], "s": "تركيز محلول المعايرة القياسي (Standard) للغلوكوز في المثال المعتمد هو:"}, {"k": "B", "o": ["تخثر العينة", "نتائج أقل من القيمة الحقيقية", "عدم أي تأثير في النتيجة", "نتائج أعلى من القيمة الحقيقية"], "s": "وجود حمض الأسكوربيك (فيتامين C) في العينة عند معايرة الغلوكوز لونيًا يؤدي إلى:"}, {"k": "A", "o": ["درجة 37°م لمدة 5–10 دقائق", "درجة 4°م لمدة ساعة", "درجة 56°م لمدة 30 دقيقة", "حرارة الغرفة لمدة 24 ساعة"], "s": "ظروف التحضين المعتمدة في المعايرة اليدوية للغلوكوز هي:"}, {"k": "A", "o": ["مرتبطة بالبروتينات الشحمية (Lipoproteins)", "مرتبطة بالهيموغلوبين", "داخل الصفيحات الدموية", "ذائبة بحرية في الماء"], "s": "تنتقل الشحميات في بلازما الدم:"}, {"k": "C", "o": ["50 ملغ/دل", "2 ملغ/دل", "200 ملغ/دل", "100 ملغ/دل"], "s": "تركيز العياري (Standard) المستخدم في معايرة الشحوم الثلاثية هو:"}, {"k": "D", "o": ["أن تكون بلازما على سيترات الصوديوم", "أن تُسحب بعد وجبة دسمة مباشرةً", "أن تكون دمًا كاملًا على EDTA", "أن تكون مصلًا مسحوبًا بعد صيام"], "s": "الشرط الأساسي لعينة تحليل الشحميات (وخاصة الشحوم الثلاثية) هو:"}, {"k": "C", "o": ["15–20 غ/ل", "100–125 غ/ل", "60–80 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للبروتين الكلي في المصل هي:"}, {"k": "D", "o": ["60–80 غ/ل", "100–150 غ/ل", "2.5–7 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للألبومين في المصل هي:"}, {"k": "A", "o": ["شهر", "سنة", "24 ساعة فقط", "ساعة واحدة"], "s": "يبقى البروتين الكلي والألبومين ثابتين في المصل المحفوظ في البراد (2–8°م) مدة:"}, {"k": "B", "o": ["فرط تناول البروتين", "أمراض الكبد أو سوء التغذية", "الورم النقوي المتعدد", "التجفاف الشديد"], "s": "قد يدل انخفاض الألبومين في المصل على:"}, {"k": "B", "o": ["1.5–2.5 ملغ/دل", "0.6–1.3 ملغ/دل", "2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل الرجال هي:"}, {"k": "C", "o": ["2.5–5.7 ملغ/دل", "0.6–1.3 ملغ/دل", "0.5–0.9 ملغ/دل", "0.1–0.3 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل النساء هي:"}, {"k": "A", "o": ["2.5–7 ملغ/دل", "0.6–1.3 ملغ/دل", "15–20 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل الرجال هي:"}, {"k": "D", "o": ["2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل", "7–10 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل النساء هي:"}, {"k": "B", "o": ["0.6–1.3 ملغ/دل", "15–20 ملغ/دل", "2.5–7 ملغ/دل", "60–80 ملغ/دل"], "s": "القيمة المرجعية للبولة (Urea) في المصل وفق المقرر هي:"}, {"k": "A", "o": ["الغلوكوز والبروتين", "الصوديوم والبوتاسيوم", "الكوليسترول والشحوم الثلاثية", "الفيبرينوجين والصفيحات"], "s": "تُعدّ طريقة جافيه (Jaffe) لمعايرة الكرياتينين طريقةً غير نوعية لأنه يتداخل معها:"}], "B": [{"k": "D", "o": ["مرتبطة بالهيموغلوبين", "ذائبة بحرية في الماء", "داخل الصفيحات الدموية", "مرتبطة بالبروتينات الشحمية (Lipoproteins)"], "s": "تنتقل الشحميات في بلازما الدم:"}, {"k": "B", "o": ["أسبوع من السحب", "ساعة واحدة من السحب", "24 ساعة من السحب", "يومين من السحب"], "s": "إذا لم يُستخدم الفلوريد، يُفضَّل فصل المصل أو البلازما عن الخلايا خلال:"}, {"k": "C", "o": ["0.1–0.3 ملغ/دل", "0.6–1.3 ملغ/دل", "0.5–0.9 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل النساء هي:"}, {"k": "A", "o": ["أمراض الكبد أو سوء التغذية", "الورم النقوي المتعدد", "التجفاف الشديد", "فرط تناول البروتين"], "s": "قد يدل انخفاض الألبومين في المصل على:"}, {"k": "C", "o": ["أن تُسحب بعد وجبة دسمة مباشرةً", "أن تكون بلازما على سيترات الصوديوم", "أن تكون مصلًا مسحوبًا بعد صيام", "أن تكون دمًا كاملًا على EDTA"], "s": "الشرط الأساسي لعينة تحليل الشحميات (وخاصة الشحوم الثلاثية) هو:"}, {"k": "A", "o": ["60–80 غ/ل", "100–125 غ/ل", "15–20 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للبروتين الكلي في المصل هي:"}, {"k": "B", "o": ["مصل في أنبوب جل فاصل", "دم كامل على سيترات الصوديوم 3.8%", "بلازما على ليثيوم هيبارين", "دم كامل على سيترات الصوديوم 3.2%"], "s": "يُستخدم لقياس سرعة تثفل الكريات الحمراء (ESR):"}, {"k": "C", "o": ["عدم أي تأثير في النتيجة", "تخثر العينة", "نتائج أقل من القيمة الحقيقية", "نتائج أعلى من القيمة الحقيقية"], "s": "وجود حمض الأسكوربيك (فيتامين C) في العينة عند معايرة الغلوكوز لونيًا يؤدي إلى:"}, {"k": "D", "o": ["15–20%", "55–65%", "35–45%", "7–8%"], "s": "يشكّل الدم من وزن الجسم نسبةً تقارب:"}, {"k": "D", "o": ["100–150 غ/ل", "2.5–7 غ/ل", "60–80 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للألبومين في المصل هي:"}, {"k": "A", "o": ["100 ملغ/دل", "6 ملغ/دل", "50 ملغ/دل", "200 ملغ/دل"], "s": "تركيز محلول المعايرة القياسي (Standard) للغلوكوز في المثال المعتمد هو:"}, {"k": "B", "o": ["سنة", "شهر", "24 ساعة فقط", "ساعة واحدة"], "s": "يبقى البروتين الكلي والألبومين ثابتين في المصل المحفوظ في البراد (2–8°م) مدة:"}, {"k": "C", "o": ["يُثفَّل فورًا دون انتظار التخثر", "يُحضَّر في أنبوب يحوي مانع تخثر", "لا يحتوي على الفيبرينوجين لاستهلاكه في التخثر", "يحتوي على جميع عوامل التخثر"], "s": "يختلف المصل (Serum) عن البلازما (Plasma) بأنه:"}, {"k": "B", "o": ["60–80 ملغ/دل", "15–20 ملغ/دل", "2.5–7 ملغ/دل", "0.6–1.3 ملغ/دل"], "s": "القيمة المرجعية للبولة (Urea) في المصل وفق المقرر هي:"}, {"k": "A", "o": ["5 دقائق بسرعة 3000 دورة/دقيقة", "دقيقة واحدة بسرعة 500 دورة/دقيقة", "30 دقيقة بسرعة 10000 دورة/دقيقة", "60 دقيقة بسرعة 3000 دورة/دقيقة"], "s": "ظروف الثفالة المعتادة لتجنّب انحلال العينة هي:"}, {"k": "A", "o": ["15–30 دقيقة", "24 ساعة", "3–4 ساعات", "1–2 دقيقة"], "s": "لتحضير المصل يُترك الدم ليتخثر طبيعيًا قبل التثفيل مدة:"}, {"k": "D", "o": ["الصوديوم والألبومين", "الغلوكوز والكوليسترول", "الفيبرينوجين والصفيحات", "البوتاسيوم ونازعة هيدروجين اللاكتات (LDH)"], "s": "يؤدي انحلال عينة الدم (Hemolysis) إلى ارتفاع كاذب خاصةً في:"}, {"k": "A", "o": ["سيترات الصوديوم 3.2%", "فلوريد الصوديوم", "EDTA", "ليثيوم هيبارين"], "s": "الأنبوب المناسب لإجراء فحوص التخثر (PT وPTT والفيبرينوجين) هو الأنبوب الحاوي على:"}, {"k": "C", "o": ["126 ملغ/دل أو أكثر", "100–125 ملغ/دل", "أقل من 100 ملغ/دل", "140–199 ملغ/دل"], "s": "القيمة المرجعية لسكر الدم الصيامي الطبيعي هي:"}, {"k": "B", "o": ["درجة 56°م لمدة 30 دقيقة", "درجة 37°م لمدة 5–10 دقائق", "حرارة الغرفة لمدة 24 ساعة", "درجة 4°م لمدة ساعة"], "s": "ظروف التحضين المعتمدة في المعايرة اليدوية للغلوكوز هي:"}, {"k": "D", "o": ["تشخيص السكري", "طبيعي", "نقص سكر الدم", "مرحلة ما قبل السكري (اضطراب السكر الصيامي)"], "s": "مريض قيمة سكره الصيامي 112 ملغ/دل، تُصنَّف حالته على أنها:"}, {"k": "C", "o": ["أقل من 100 ملغ/دل", "بين 70 و99 ملغ/دل", "126 ملغ/دل أو أكثر", "بين 100 و125 ملغ/دل"], "s": "يُشخَّص داء السكري إذا كانت قيمة سكر الدم الصيامي:"}, {"k": "A", "o": ["2.5–5.7 ملغ/دل", "0.5–0.9 ملغ/دل", "2.5–7 ملغ/دل", "7–10 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل النساء هي:"}, {"k": "D", "o": ["100 ملغ/دل", "50 ملغ/دل", "2 ملغ/دل", "200 ملغ/دل"], "s": "تركيز العياري (Standard) المستخدم في معايرة الشحوم الثلاثية هو:"}, {"k": "C", "o": ["35–45%", "أكثر من 90%", "55–65%", "7–8%"], "s": "يشكّل حجم البلازما من الحجم الكلي للدم نسبةً تقارب:"}, {"k": "B", "o": ["نحو 35–45%", "أكثر من 90%", "نحو 55%", "أقل من 50%"], "s": "يشكّل الماء من مكونات البلازما نسبةً:"}, {"k": "B", "o": ["0.6–1.3 ملغ/دل", "2.5–7 ملغ/دل", "15–20 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل الرجال هي:"}, {"k": "D", "o": ["أسبوع", "ساعة واحدة", "15 دقيقة", "24 ساعة"], "s": "يحافظ فلوريد الصوديوم على ثبات تركيز الغلوكوز في العينة مدةً تصل إلى:"}, {"k": "A", "o": ["0.6–1.3 ملغ/دل", "1.5–2.5 ملغ/دل", "2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل الرجال هي:"}, {"k": "B", "o": ["الكوليسترول والشحوم الثلاثية", "الغلوكوز والبروتين", "الفيبرينوجين والصفيحات", "الصوديوم والبوتاسيوم"], "s": "تُعدّ طريقة جافيه (Jaffe) لمعايرة الكرياتينين طريقةً غير نوعية لأنه يتداخل معها:"}]};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L = ['A','B','C','D'];
+
+/* ---------- state ---------- */
+let S = {pages:2, fullMark:30, passMark:15, quality:'complex', keys:JSON.parse(JSON.stringify(BUILTIN))};
+let students = [];          // {id,seq,name,number,model,pages:[page],over:{},ack:false,created}
+const imgs = new Map();     // pageId -> object URL (this session only)
+let pending = null;         // id of student waiting for page 2
+let seqNo = 0, nextAssign = 1;
+const results = new Map();  // seq -> {pid, r, err, blob}
+const caps = [];            // capture log for the scan panel
+let db = null, uid = null, sample = null;
+const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+
+/* ---------- storage ---------- */
+const col = () => db && uid ? db.collection('data/users/' + uid) : null;
+let saveT = null;
+function saveSettings(){
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    const c = col(); if(!c){ $('saveState').textContent = 'Settings are kept only while this page is open.'; return; }
+    try { await c.doc('settings').set(JSON.parse(JSON.stringify(S))); $('saveState').textContent = 'Settings saved.'; }
+    catch(e){ $('saveState').textContent = 'Could not save settings.'; }
+  }, 500);
+}
+const writing = new Map();
+async function saveStudent(st){
+  const c = col(); if(!c) return;
+  if(writing.get(st.id)){ writing.set(st.id, 'again'); return; }
+  writing.set(st.id, true);
+  try { await c.doc('st_' + st.id).set(JSON.parse(JSON.stringify(st))); } catch(e){}
+  const again = writing.get(st.id) === 'again';
+  writing.delete(st.id);
+  if(again) saveStudent(st);
+}
+async function dropStudent(id){ const c = col(); if(c) try{ await c.doc('st_' + id).delete(); }catch(e){} }
+
+/* ---------- keys / grading ---------- */
+const N = () => Math.max(S.keys.A.length, S.keys.B.length, 1);
+function keyOf(model, q){ return S.keys[model]?.[q-1]?.k || null; }
+
+function merged(st){
+  const a = {}; const dup = [];
+  for(const p of st.pages) for(const x of (p.questions || [])){
+    if(!(x.q >= 1 && x.q <= N())) continue;
+    if(a[x.q]) dup.push(x.q);
+    a[x.q] = x;
+  }
+  return {a, dup};
+}
+function grade(st){
+  const {a, dup} = merged(st);
+  const n = N(); let score = 0, need = []; const eff = {};
+  for(let q = 1; q <= n; q++){
+    const x = a[q]; const o = st.over[q];
+    let v = null, review = false;
+    if(o !== undefined){ v = o === 'X' || o === '-' ? null : o; }
+    else if(!x){ review = true; }
+    else if(x.status === 'ok' || x.status === 'blank'){ v = x.status === 'ok' ? x.answer : null; }
+    else { review = true; }
+    if(review) need.push(q);
+    eff[q] = v;
+    if(v && st.model && v === keyOf(st.model, q)) score++;
+  }
+  const flags = [];
+  if(!st.model) flags.push('Exam model (A or B) could not be read. Choose it below.');
+  if(!st.name) flags.push('Name could not be read. Type it below.');
+  if(!st.number) flags.push('Student number could not be read. Type it below.');
+  if(S.pages === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
+  for(const p of st.pages) if(p.modelSeen && st.model && p.modelSeen !== st.model) flags.push(`Page ${p.no} looks like model ${p.modelSeen}, but the student is set to model ${st.model}. It may belong to another student.`);
+  if(st.orphan) flags.push('A page 2 was scanned with no page 1 before it.');
+  if(dup.length) flags.push('Questions read twice (two scans of the same page?): ' + [...new Set(dup)].join(', '));
+  const missing = need.filter(q => !a[q] && st.over[q] === undefined);
+  if(missing.length) flags.push('Questions not found on the scanned pages: ' + compact(missing));
+  for(const p of st.pages) if(p.issues) flags.push(`Page ${p.no}: ${p.issues}`);
+  if(st.number){ const same = students.filter(s => s !== st && s.number && s.number === st.number); if(same.length) flags.push('Another sheet has the same student number.'); }
+  const unresolved = need.filter(q => a[q]);
+  const review = unresolved.length > 0 || (flags.length > 0 && !st.ack);
+  const mark = Math.round(score / n * S.fullMark * 100) / 100;
+  return {score, n, mark, need:unresolved, flags, review, eff, a};
+}
+function compact(arr){ return arr.length > 12 ? arr.slice(0,12).join(', ') + '…' : arr.join(', '); }
+
+/* ---------- reading a page with Claude ---------- */
+function keyText(){
+  let t = '';
+  for(const m of ['A','B']){
+    t += `\nMODEL ${m}:\n`;
+    S.keys[m].forEach((q, i) => { t += `${i+1}) ${q.s || ''} | A: ${q.o?.[0] || ''} | B: ${q.o?.[1] || ''} | C: ${q.o?.[2] || ''} | D: ${q.o?.[3] || ''}\n`; });
+  }
+  return t;
+}
+function prompt(){
+  return `You are reading a photographed multiple-choice answer sheet from an Arabic university exam (Clinical Chemistry practical). The sheet is a table: each question has a stem row and an options row with four letter boxes A, B, C, D, each followed by its option text. Students mark their answer by circling, shading, ticking or crossing the letter box or the option text.
+
+The exam has two models with the same questions in a different order and with shuffled options. Their printed content is below so you can (1) tell which model a page belongs to and (2) check that the letter you read matches the option text that was marked.
+${keyText()}
+Read the photo and return ONLY JSON:
+{"is_exam_page":true|false,
+ "has_header":true|false,           // true if the page shows the top header with name, number and model fields (page 1)
+ "model":"A"|"B"|null,             // from the printed model letter in the header; if no header, decide from which model's questions and option order match the page; null if unsure
+ "name":string|null,               // student's handwritten name exactly as written, Arabic script; null if absent or unreadable
+ "student_number":string|null,     // handwritten student number, digits only
+ "questions":[{"q":int,"answer":"A"|"B"|"C"|"D"|null,"status":"ok"|"blank"|"multiple"|"unclear"|"changed","marked":["A",...],"note":string}],
+ "issues":string|null}             // short note if the photo is blurred, cut off, or part of the table is not visible
+
+Rules:
+- List every question row visible on the page, using the printed question number.
+- status "ok": exactly one clear mark. "blank": no mark at all. "multiple": two or more marks and none is clearly cancelled. "changed": one mark was crossed out or scribbled and another chosen; give the final choice in "answer" and explain in "note". "unclear": a mark exists but you cannot tell which option it belongs to.
+- Ignore printed text and any teacher red-pen marks. Handwritten notes beside a question are not answers unless they clearly select an option; mention them in "note" and use "changed" or "unclear" if they create doubt.
+- Do not guess. If unsure, use "unclear" and set "answer" to your best reading or null.
+- "marked" lists every letter that carries a mark, including cancelled ones.
+- Write notes in English, short.`;
+}
+async function readPage(blob){
+  if(!sample) throw {code:'no_sample', message:'Reading by Claude is not available here.'};
+  const opts = {images:[blob], modelTier:S.quality};
+  let tries = 0;
+  for(;;){
+    try {
+      let v;
+      if(typeof sample.json === 'function') v = await sample.json(prompt(), opts);
+      else { const r = await sample(prompt(), opts); v = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ['{}'])[0]); }
+      if(typeof v === 'string') v = JSON.parse(v);
+      return v;
+    } catch(e){
+      if(e && e.code === 'rate_limited' && tries < 3){ tries++; await new Promise(r => setTimeout(r, 15000 * tries)); continue; }
+      throw e;
+    }
+  }
+}
+
+/* ---------- capture pipeline ---------- */
+async function toJpeg(src){
+  const bmp = src instanceof Blob ? await createImageBitmap(src) : src;
+  const w0 = bmp.width || bmp.videoWidth, h0 = bmp.height || bmp.videoHeight;
+  const k = Math.min(1, 2000 / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+}
+let running = 0; const waitQ = [];
+function enqueue(blob){
+  const seq = ++seqNo; const pid = 'p' + Date.now().toString(36) + seq;
+  imgs.set(pid, URL.createObjectURL(blob));
+  const c = {seq, pid, state:'Waiting', who:''}; caps.unshift(c);
+  waitQ.push({seq, pid, blob}); pump(); drawQueue();
+}
+function pump(){
+  while(running < 2 && waitQ.length){
+    const job = waitQ.shift(); running++;
+    const c = caps.find(x => x.seq === job.seq); c.state = 'Reading…'; drawQueue();
+    readPage(job.blob).then(r => results.set(job.seq, {pid:job.pid, r, blob:job.blob}))
+      .catch(e => results.set(job.seq, {pid:job.pid, err:e, blob:job.blob}))
+      .finally(() => { running--; assignReady(); pump(); });
+  }
+}
+function assignReady(){
+  while(results.has(nextAssign)){
+    const res = results.get(nextAssign); results.delete(nextAssign);
+    const c = caps.find(x => x.seq === nextAssign);
+    nextAssign++;
+    if(res.err){
+      c.state = res.err.code === 'not_granted' ? 'Reading was not allowed' : 'Could not read: ' + (res.err.message || 'error');
+      c.bad = true; c.retry = res; continue;
+    }
+    place(res.pid, res.r, c);
+  }
+  drawQueue(); drawResults(); drawCue();
+}
+function pageFrom(pid, r, no){
+  return {id:pid, no, header:!!r.has_header, modelSeen:r.model === 'A' || r.model === 'B' ? r.model : null,
+    questions:(r.questions || []).map(x => ({q:+x.q, answer:L.includes(x.answer) ? x.answer : null,
+      status:['ok','blank','multiple','unclear','changed'].includes(x.status) ? x.status : 'unclear',
+      marked:Array.isArray(x.marked) ? x.marked.filter(m => L.includes(m)) : [], note:String(x.note || '').slice(0,200)})),
+    issues:r.issues ? String(r.issues).slice(0,200) : ''};
+}
+function newStudent(){
+  return {id:Math.random().toString(36).slice(2,10), seq:students.reduce((m, s) => Math.max(m, s.seq), 0) + 1, name:'', number:'', model:null, pages:[], over:{}, ack:false, created:Date.now()};
+}
+function place(pid, r, c){
+  if(!r || r.is_exam_page === false){ c.state = 'Not an answer sheet — skipped'; c.bad = true; return; }
+  let st;
+  const isFirst = S.pages === 1 || r.has_header;
+  if(isFirst){
+    if(pending){ const p = students.find(s => s.id === pending); pending = null; if(p) saveStudent(p); }
+    st = newStudent(); students.push(st);
+    st.name = r.name ? String(r.name).trim() : '';
+    st.number = r.student_number ? String(r.student_number).replace(/\D/g,'') : '';
+    st.model = r.model === 'A' || r.model === 'B' ? r.model : null;
+    st.pages.push(pageFrom(pid, r, 1));
+    if(S.pages === 2) pending = st.id;
+  } else {
+    st = pending && students.find(s => s.id === pending);
+    if(!st){ st = newStudent(); st.orphan = true; students.push(st); st.model = r.model === 'A' || r.model === 'B' ? r.model : null; }
+    st.pages.push(pageFrom(pid, r, 2));
+    if(!st.model && st.pages[1].modelSeen) st.model = st.pages[1].modelSeen;
+    pending = null;
+  }
+  const g = grade(st);
+  c.who = st.id; c.bad = g.review;
+  c.state = `${st.name || 'Name not read'} · page ${st.pages.at(-1).no}` + (g.review ? ' · needs review' : '');
+  saveStudent(st);
+}
+
+/* ---------- live camera ---------- */
+let stream = null, tick = null;
+const thumb = document.createElement('canvas'); thumb.width = 64; thumb.height = 86;
+const tctx = thumb.getContext('2d', {willReadFrequently:true});
+let prev = null, lastCap = null, still = 0, moved = true;
+async function startCam(){
+  $('camMsg').textContent = 'Starting camera…';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1920}, height:{ideal:2560}}, audio:false});
+  } catch(e){
+    stream = null;
+    $('camMsg').textContent = 'The live camera is blocked in this window. Tap "Take photo of a page" for each page instead — it opens your camera directly.';
+    $('camStart').classList.add('hide');
+    return;
+  }
+  const v = $('video'); v.srcObject = stream; await v.play().catch(()=>{});
+  $('camBox').classList.remove('hide'); $('camCtl').classList.remove('hide'); $('noCam').classList.add('hide');
+  prev = null; lastCap = null; moved = true; still = 0;
+  tick = setInterval(watch, 200);
+}
+function stopCam(){
+  clearInterval(tick); tick = null;
+  if(stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  $('camBox').classList.add('hide'); $('camCtl').classList.add('hide'); $('noCam').classList.remove('hide');
+  $('camMsg').textContent = 'Use the live camera, or take one photo per page.';
+}
+function frameStats(){
+  const v = $('video'); if(!v.videoWidth) return null;
+  tctx.drawImage(v, 0, 0, 64, 86);
+  const d = tctx.getImageData(0, 0, 64, 86).data; const g = new Uint8Array(64*86);
+  let sum = 0, sharp = 0;
+  for(let i = 0; i < g.length; i++){ g[i] = (d[i*4] + d[i*4+1]*2 + d[i*4+2]) >> 2; sum += g[i]; }
+  for(let y = 1; y < 85; y++) for(let x = 1; x < 63; x++){ const i = y*64 + x; sharp += Math.abs(4*g[i] - g[i-1] - g[i+1] - g[i-64] - g[i+64]); }
+  return {g, mean:sum / g.length, sharp:sharp / (62*84)};
+}
+const diff = (a, b) => { let s = 0; for(let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+function watch(){
+  const f = frameStats(); if(!f) return;
+  const motion = prev ? diff(f.g, prev) : 99; prev = f.g;
+  if(motion > 6) { moved = true; still = 0; } else still++;
+  const paper = f.mean > 110 && f.sharp > 6;
+  const fresh = !lastCap || diff(f.g, lastCap) > 10;
+  let msg;
+  if(!paper) msg = 'Point the camera at a sheet (good light helps).';
+  else if(!fresh) msg = 'Captured. Turn the page or show the next sheet.';
+  else if(still < 6) msg = 'Hold steady…';
+  else msg = 'Ready';
+  $('meter').textContent = msg;
+  if($('auto').checked && paper && fresh && moved && still >= 6){ capture(f.g); }
+}
+async function capture(g){
+  const v = $('video'); if(!v.videoWidth) return;
+  lastCap = g || frameStats()?.g; moved = false; still = 0;
+  const fl = $('flash'); fl.style.opacity = .8; setTimeout(() => fl.style.opacity = 0, 120);
+  try { navigator.vibrate?.(60); } catch(e){}
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  const blob = await toJpeg(c);
+  enqueue(blob);
+}
+
+/* ---------- drawing ---------- */
+function drawCue(){
+  let t, s;
+  const p = pending && students.find(x => x.id === pending);
+  if(p){ t = `Now page 2 of ${p.name || 'this student'}`; s = p.number ? 'Number ' + p.number : 'Flip the sheet.'; }
+  else if(running || waitQ.length){ t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = `${running + waitQ.length} page(s) being read…`; }
+  else { t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = 'Hold the sheet flat inside the frame. It is captured when steady.'; }
+  if(running || waitQ.length || results.size){ if(!p && S.pages === 2 && caps[0] && !caps[0].who && !caps[0].bad) s = 'Wait for the last page to be read before page 2…'; }
+  $('cue').firstChild.textContent = t; $('cueSub').textContent = s;
+}
+function drawQueue(){
+  const box = $('queue');
+  box.innerHTML = caps.slice(0, 8).map(c => `<div class="qi"><img src="${imgs.get(c.pid) || ''}" alt=""><div><b class="${c.bad ? 'c-warn' : ''}">${esc(c.state)}</b><span>Capture ${c.seq}</span>${c.retry ? ` <button data-retry="${c.seq}" style="min-height:36px">Try again</button>` : ''}${c.who ? ` <button data-open="${esc(c.who)}" style="min-height:36px">Open</button>` : ''}</div></div>`).join('');
+  $('qStat').textContent = caps.length ? `${caps.length} page(s) captured · ${running + waitQ.length} reading` : 'Nothing scanned yet.';
+  drawCue();
+}
+function drawResults(){
+  const n = students.length; let need = 0, sum = 0, pass = 0;
+  const gs = students.map(s => { const g = grade(s); if(g.review) need++; sum += g.mark; if(g.mark >= S.passMark) pass++; return g; });
+  $('sN').textContent = n; $('sR').textContent = need;
+  $('sAvg').textContent = n ? (Math.round(sum / n * 10) / 10) + ' / ' + S.fullMark : '–';
+  $('sPass').textContent = n ? pass : '–';
+  $('hdrSum').textContent = `${n} student${n === 1 ? '' : 's'}` + (need ? ` · ${need} to review` : '');
+  const only = $('onlyFlag').checked;
+  $('list').innerHTML = students.map((s, i) => [s, gs[i]]).filter(([s, g]) => !only || g.review).map(([s, g]) => `
+   <button class="st ${g.review ? 'flag' : ''}" data-open="${esc(s.id)}">
+    <span class="n">${s.seq}</span>
+    <span><span class="nm ar" dir="auto">${esc(s.name || 'Name not read')}</span><span class="meta" style="display:block">${esc(s.number || 'No number')} · Model ${esc(s.model || '?')} · ${s.pages.length} page(s)${g.review ? ` · <span class="c-warn">${g.need.length ? g.need.length + ' question(s) to check' : 'check details'}</span>` : ''}</span></span>
+    <span class="sc">${g.mark}<small>${g.score}/${g.n} correct</small></span>
+   </button>`).join('') || `<p class="c-mute">${n ? 'No students need review.' : 'Scanned students appear here.'}</p>`;
+}
+function drawKeys(){
+  $('keyBoxes').innerHTML = ['A','B'].map(m => {
+    const ks = S.keys[m].map(q => q.k || '?').join('');
+    return `<div class="f" style="border-top:1px solid var(--line);padding-top:12px">
+      <div class="row" style="justify-content:space-between"><span class="lb" style="font-size:17px">Model ${m}</span>
+      <span class="row"><input type="file" accept=".docx" class="hide" id="dx${m}"><button data-dx="${m}">Load solved model ${m}</button></span></div>
+      <label for="ks${m}">Key (${S.keys[m].length} questions)</label>
+      <input id="ks${m}" data-ks="${m}" value="${esc(ks)}" autocomplete="off" spellcheck="false" style="font-family:monospace;letter-spacing:2px">
+      <div class="keyg">${S.keys[m].map((q, i) => `<div>${i+1}<b>${esc(q.k || '?')}</b></div>`).join('')}</div>
+      <span class="c-mute" style="font-size:13px" id="kmsg${m}">${S.keys[m].some(q => q.o && q.o[0]) ? 'Question texts loaded — used to check each answer.' : 'No question texts — reading relies on letters only.'}</span>
+    </div>`;
+  }).join('');
+}
+function drawSetup(){
+  document.querySelectorAll('#pagesSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.pages)));
+  $('fullMark').value = S.fullMark; $('passMark').value = S.passMark; $('quality').value = S.quality;
+  drawKeys();
+}
+
+/* ---------- student dialog ---------- */
+let cur = null;
+function openStudent(id){
+  cur = students.find(s => s.id === id); if(!cur) return;
+  drawDialog(); if(!$('dlg').open) $('dlg').showModal();
+}
+function drawDialog(){
+  const s = cur, g = grade(s);
+  $('dTitle').textContent = `Student ${s.seq} · ${g.mark} / ${S.fullMark}`;
+  const qs = [];
+  for(let q = 1; q <= g.n; q++){
+    const x = g.a[q], k = s.model ? keyOf(s.model, q) : null, o = s.over[q];
+    const need = g.need.includes(q) || (!x && o === undefined);
+    const shown = g.eff[q] || (o === 'X' ? 'Invalid' : '—');
+    const ok = g.eff[q] && g.eff[q] === k;
+    const why = x ? ({ok:'', blank:'No answer', multiple:`Two or more marked (${x.marked.join(', ')})`, unclear:'Mark is unclear', changed:'Answer changed'}[x.status] + (x.note ? ' — ' + x.note : '')) : 'Not found on the scans';
+    const pickers = (need || o !== undefined || x?.status !== 'ok') ? `<div class="pick">${[...L, 'X'].map(v => `<button data-pick="${q}:${v}" aria-pressed="${o === v}">${v === 'X' ? 'No mark / invalid' : v}</button>`).join('')}${o !== undefined ? `<button data-pick="${q}:undo">Undo</button>` : ''}</div>` : '';
+    qs.push(`<div class="ar1 ${need ? 'need' : ''}"><span class="q">${q}</span><span class="v ${g.eff[q] ? (ok ? 'c-ok' : 'c-bad') : 'c-mute'}">${esc(shown)}</span><span class="x">Key ${esc(k || '?')}${why ? ' · ' + esc(why) : ''}${o !== undefined ? ' · set by you' : ''}${pickers}</span></div>`);
+  }
+  $('dBody').innerHTML = `
+   ${g.flags.length ? `<div class="flags">${g.flags.map(f => `<div>${esc(f)}</div>`).join('')}</div>` : ''}
+   ${g.need.length ? `<p class="c-warn" style="margin:0 0 10px;font-weight:600">Choose the answer for the highlighted question(s): ${g.need.join(', ')}</p>` : ''}
+   <div class="grid2">
+    <div class="f" style="margin:0"><label for="eName">Name</label><input id="eName" class="ar" dir="auto" value="${esc(s.name)}"></div>
+    <div class="f" style="margin:0"><label for="eNum">Student number</label><input id="eNum" inputmode="numeric" value="${esc(s.number)}"></div>
+    <div class="f" style="margin:0"><label for="eModel">Model</label><select id="eModel"><option value="">?</option><option ${s.model === 'A' ? 'selected' : ''}>A</option><option ${s.model === 'B' ? 'selected' : ''}>B</option></select></div>
+   </div>
+   <div class="pages">${s.pages.map(p => `<figure>${imgs.get(p.id) ? `<img src="${imgs.get(p.id)}" data-zoom="${p.id}" alt="Page ${p.no}">` : `<div class="c-mute" style="border:1px dashed var(--line);border-radius:8px;padding:20px;font-size:13px">Image not kept after reload</div>`}<figcaption>Page ${p.no}${imgs.get(p.id) ? `<button data-reread="${p.id}" style="min-height:34px">Read again</button>` : ''}</figcaption></figure>`).join('')}</div>
+   <div class="ans">${qs.join('')}</div>
+   <div class="row" style="justify-content:space-between;margin-top:14px">
+    <button id="eDel">Delete student</button>
+    ${g.flags.length ? `<button class="pri" id="eAck">${s.ack ? 'Checked ✓' : 'Mark details as checked'}</button>` : ''}
+   </div>`;
+}
+
+/* ---------- CSV ---------- */
+function csv(){
+  const n = N(); const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['No','Name','Student number','Model','Correct','Questions','Mark','Out of','Status','Notes', ...Array.from({length:n}, (_, i) => 'Q' + (i+1))];
+  const rows = students.map(s => { const g = grade(s);
+    return [s.seq, s.name, s.number, s.model || '', g.score, g.n, g.mark, S.fullMark, g.review ? 'Needs review' : 'OK', g.flags.join(' | ') + (g.need.length ? ' | Unresolved: ' + g.need.join(',') : ''),
+      ...Array.from({length:n}, (_, i) => g.eff[i+1] || (s.over[i+1] === 'X' ? 'X' : ''))]; });
+  return '\ufeff' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+}
+
+/* ---------- events ---------- */
+const tabs = {scan:'v-scan', res:'v-res', set:'v-set'};
+for(const t of Object.keys(tabs)) $('t-' + t).onclick = () => {
+  for(const u of Object.keys(tabs)){ $('t-' + u).setAttribute('aria-selected', String(u === t)); $(tabs[u]).classList.toggle('hide', u !== t); }
+  if(t === 'res') drawResults(); if(t === 'set') drawSetup();
+};
+$('camStart').onclick = startCam; $('camStop').onclick = stopCam;
+$('shutter').onclick = () => capture();
+$('snapBtn').onclick = () => $('snap').click();
+$('bulkBtn').onclick = () => $('bulk').click();
+$('snap').onchange = async e => { for(const f of e.target.files) enqueue(await toJpeg(f)); e.target.value = ''; };
+$('bulk').onchange = async e => {
+  const fs = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name, undefined, {numeric:true}));
+  for(const f of fs) enqueue(await toJpeg(f)); e.target.value = '';
+};
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if(!t) { const z = e.target.closest('[data-zoom]'); if(z){ $('zoomImg').src = imgs.get(z.dataset.zoom); $('zoom').showModal(); } return; }
+  if(t.dataset.open) openStudent(t.dataset.open);
+  if(t.dataset.retry){ const c = caps.find(x => x.seq === +t.dataset.retry); if(c && c.retry){ const b = c.retry.blob; c.retry = null; c.state = 'Retrying…'; caps.splice(caps.indexOf(c), 1); enqueue(b); } }
+  if(t.dataset.pick && cur){ const [q, v] = t.dataset.pick.split(':'); if(v === 'undo') delete cur.over[q]; else cur.over[q] = v; saveStudent(cur); drawDialog(); drawResults(); }
+  if(t.dataset.reread && cur){
+    const p = cur.pages.find(x => x.id === t.dataset.reread); t.disabled = true; t.textContent = 'Reading…';
+    try { const blob = await (await fetch(imgs.get(p.id))).blob(); const r = await readPage(blob);
+      const np = pageFrom(p.id, r, p.no); Object.assign(p, np);
+      for(const x of np.questions) delete cur.over[x.q];
+      if(p.no === 1){ if(r.name) cur.name = String(r.name).trim(); if(r.student_number) cur.number = String(r.student_number).replace(/\D/g,''); if(np.modelSeen) cur.model = np.modelSeen; }
+      saveStudent(cur); drawDialog(); drawResults();
+    } catch(err){ t.textContent = 'Failed — try again'; t.disabled = false; }
+  }
+  if(t.dataset.dx) $('dx' + t.dataset.dx).click();
+  if(t.parentElement?.id === 'pagesSeg'){ S.pages = +t.dataset.v; saveSettings(); drawSetup(); drawResults(); drawCue(); }
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if(el.id === 'eName' && cur){ cur.name = el.value.trim(); saveStudent(cur); drawResults(); }
+  if(el.id === 'eNum' && cur){ cur.number = el.value.replace(/\D/g,''); saveStudent(cur); drawDialog(); drawResults(); }
+  if(el.id === 'eModel' && cur){ cur.model = el.value || null; saveStudent(cur); drawDialog(); drawResults(); }
+  if(el.dataset.ks){
+    const m = el.dataset.ks; const v = el.value.toUpperCase().replace(/[^ABCD]/g, '');
+    const arr = v.split('').map((k, i) => ({k, s:S.keys[m][i]?.s || '', o:S.keys[m][i]?.o || []}));
+    S.keys[m] = arr; saveSettings(); drawKeys(); drawResults();
+  }
+  if(el.id?.startsWith('dx') && el.files[0]){
+    const m = el.id.slice(2);
+    try { S.keys[m] = await parseDocx(el.files[0]); saveSettings(); drawKeys(); drawResults(); $('kmsg' + m).textContent = `Loaded ${S.keys[m].length} answers from ${el.files[0].name}.`; }
+    catch(err){ $('kmsg' + m).textContent = 'Could not read that file: ' + (err.message || err); }
+    el.value = '';
+  }
+  if(el.id === 'fullMark'){ S.fullMark = Math.max(1, +el.value || 30); saveSettings(); drawResults(); }
+  if(el.id === 'passMark'){ S.passMark = Math.max(0, +el.value || 0); saveSettings(); drawResults(); }
+  if(el.id === 'quality'){ S.quality = el.value; saveSettings(); }
+  if(el.id === 'onlyFlag') drawResults();
+});
+$('dClose').onclick = () => $('dlg').close();
+$('zClose').onclick = () => $('zoom').close();
+$('dlg').addEventListener('click', e => {
+  if(e.target.id === 'eAck' && cur){ cur.ack = !cur.ack; saveStudent(cur); drawDialog(); drawResults(); }
+  if(e.target.id === 'eDel' && cur) ask(`Delete ${cur.name || 'this student'} and their scanned pages?`, () => {
+    students = students.filter(s => s !== cur); if(pending === cur.id) pending = null; dropStudent(cur.id); $('dlg').close(); cur = null; drawResults(); drawCue();
+  });
+});
+function ask(text, yes){ $('askText').textContent = text; $('ask').showModal(); $('askYes').onclick = () => { $('ask').close(); yes(); }; }
+$('askNo').onclick = () => $('ask').close();
+$('clearAll').onclick = () => ask(`Delete all ${students.length} scanned students? Answer keys and settings are kept.`, () => {
+  for(const s of students) dropStudent(s.id); students = []; pending = null; caps.length = 0; drawQueue(); drawResults();
+});
+async function saveCsv(){
+  const name = 'mcq-results-' + new Date().toLocaleDateString('en-CA') + '.csv';
+  const d = await use('downloads');
+  if(!d){ $('csvMsg').textContent = 'Downloading is not available here — use Copy CSV and paste into a spreadsheet.'; return; }
+  try { await d.save({filename:name, data:csv()}); $('csvMsg').textContent = 'Saved ' + name; }
+  catch(e){ $('csvMsg').textContent = 'The download was not saved. You can use Copy CSV instead.'; }
+}
+$('csvBtn').onclick = saveCsv;
+$('csvCopy').onclick = async () => { try { await navigator.clipboard.writeText(csv()); $('csvMsg').textContent = 'CSV copied. Paste it into Excel or Google Sheets.'; } catch(e){ $('csvMsg').textContent = 'Copy was blocked by the browser.'; } };
+
+/* ---------- docx key parser ---------- */
+async function parseDocx(file){
+  if(!window.JSZip) throw new Error('reader did not load');
+  const zip = await JSZip.loadAsync(file);
+  const xml = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const kids = (el, tag) => [...el.childNodes].filter(n => n.namespaceURI === W && n.localName === tag);
+  const txt = el => [...el.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('').trim();
+  const out = []; let stem = '';
+  for(const tr of xml.getElementsByTagNameNS(W, 'tr')){
+    const tcs = kids(tr, 'tc');
+    if(tcs.length === 2) stem = txt(tcs[1]);
+    if(tcs.length === 9 && [1,3,5,7].map(i => txt(tcs[i])).join('') === 'ABCD'){
+      let k = null;
+      [1,3,5,7].forEach((i, j) => { const sh = tcs[i].getElementsByTagNameNS(W, 'shd')[0]; const f = sh && (sh.getAttributeNS(W, 'fill') || sh.getAttribute('w:fill')); if(f && /^0{6}$/.test(f)) k = L[j]; });
+      out.push({k, s:stem, o:[2,4,6,8].map(i => txt(tcs[i]))});
+    }
+  }
+  if(!out.length) throw new Error('no answer table found');
+  if(out.some(q => !q.k)) throw new Error('some questions have no shaded answer: ' + out.map((q, i) => q.k ? null : i+1).filter(Boolean).join(', '));
+  return out;
+}
+
+/* ---------- Android app extras ---------- */
+if(window.AndroidBridge){
+  $('apiBox').classList.remove('hide');
+  $('snapBtn').classList.add('hide');
+  $('camMsg').textContent = 'Start the live camera, then hold each page up to it.';
+  const keyMsg = () => $('apiMsg').textContent = AndroidBridge.hasKey() ? 'Key saved on this phone. Paste a new one to replace it.' : 'Needed to read the sheets. Get one at console.anthropic.com. It stays on this phone.';
+  keyMsg();
+  $('apiKey').addEventListener('change', e => { if(e.target.value.trim()){ AndroidBridge.setKey(e.target.value.trim()); e.target.value = ''; keyMsg(); } });
+  if(!AndroidBridge.hasKey()) setTimeout(() => $('t-set').click(), 0);
+}
+
+/* ---------- start ---------- */
+drawSetup(); drawQueue(); drawResults();
+(async () => {
+  sample = await use('sample');
+  if(!sample){ $('camMsg').textContent = 'Page reading by Claude is not available in this view. Open this app on claude.ai while signed in.'; }
+  db = await use('db');
+  const user = await use('user');
+  try { uid = user ? await user.id() : null; } catch(e){ uid = null; }
+  const c = col();
+  if(!c){ $('saveState').textContent = 'Results are kept only while this page is open.'; return; }
+  try {
+    const snap = await c.get();
+    const docs = snap.docs || [];
+    for(const d of docs){
+      const v = d.data();
+      if(d.id === 'settings') S = Object.assign(S, JSON.parse(JSON.stringify(v)));
+      else if(d.id.startsWith('st_')) students.push(JSON.parse(JSON.stringify(v)));
+    }
+    students.sort((a, b) => a.seq - b.seq || a.created - b.created);
+    $('saveState').textContent = window.AndroidBridge ? 'Results and settings are saved on this phone as you work.' : 'Results and settings are saved to your account as you work.';
+  } catch(e){ $('saveState').textContent = 'Saved results could not be loaded.'; }
+  drawSetup(); drawResults(); drawCue();
+})();
+}
+</script>
+</body>
+</html>
