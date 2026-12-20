@@ -34,4 +34,4 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest MCQ-Corrector.apk \
             --title "MCQ Corrector for Android" \
-            --notes "Download MCQ-Corrector.apk below and open it on your phone to install. Built from ${GITHUB_SHA::7}."
+            --notes "By Dr. Joseph George Shenekji. Free to download. Download MCQ-Corrector.apk below and open it on your phone to install. Built from ${GITHUB_SHA::7}."

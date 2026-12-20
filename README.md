@@ -1,5 +1,7 @@
 # MCQ Corrector (Android)
 
+Developed by **Dr. Joseph George Shenekji**. Free to download and use.
+
 Marks multiple-choice answer sheets with the phone's live camera.
 
 - Hold each page up to the camera; it is captured automatically when steady.
