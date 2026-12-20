@@ -237,6 +237,7 @@
     // decide each row
     const results = rows.map(r => decide(r.score));
     // preview image with the reading drawn on it
+    const clean = document.createElement('canvas'); clean.width = W; clean.height = H; cv.imshow(clean, warp);
     const prev = document.createElement('canvas'); prev.width = W; prev.height = H;
     cv.imshow(prev, warp);
     const g = prev.getContext('2d');
@@ -251,7 +252,7 @@
       g.fillStyle = '#e0115f'; g.font = 'bold 26px sans-serif'; g.fillText(String(i + 1), R[0][0] * W + 10, r.y1 - 8);
     });
     [img, gray, from, to, M, warp, wg, wb, hl, vl, kh, kv, rgb, hsv].forEach(m => m.delete());
-    return {ok:rows.length > 0, reason:rows.length ? '' : 'No question rows found.', rows:results, header, preview:prev, aboveFrac:above, aboveInk};
+    return {ok:rows.length > 0, reason:rows.length ? '' : 'No question rows found.', rows:results.map((x, i) => Object.assign(x, {y0:rows[i].y0, y1:rows[i].y1})), header, preview:prev, clean, numCol:[R[0][0], R[0][1]], aboveFrac:above, aboveInk};
   }
 
   function decide(score){

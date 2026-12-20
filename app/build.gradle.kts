@@ -13,8 +13,8 @@ android {
         applicationId = "com.mcqcorrector.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "3.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

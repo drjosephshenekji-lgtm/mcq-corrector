@@ -198,8 +198,14 @@ class MainActivity : AppCompatActivity() {
                         val arr = JSONArray()
                         for (block in t.textBlocks) for (line in block.lines) {
                             val els = JSONArray()
-                            for (e in line.elements) els.put(JSONObject().put("text", e.text))
-                            arr.put(JSONObject().put("text", line.text).put("elements", els))
+                            for (e in line.elements) {
+                                val o = JSONObject().put("text", e.text)
+                                e.boundingBox?.let { b -> o.put("box", JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)) }
+                                els.put(o)
+                            }
+                            val lo = JSONObject().put("text", line.text).put("elements", els)
+                            line.boundingBox?.let { b -> lo.put("box", JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)) }
+                            arr.put(lo)
                         }
                         callJs("window.__ocrDone($qid,${JSONObject.quote(arr.toString())})")
                     }

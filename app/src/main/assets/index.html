@@ -246,7 +246,7 @@ const N = () => Math.max(S.keys.A.length, S.keys.B.length, 1);
 const bubble = () => S.sheet === 'bubble';
 const pagesPer = () => bubble() ? 1 : S.pages;
 const rosterName = num => (num && S.roster && S.roster[num]) || '';
-function shareState(){ window.__sheetType = S.sheet; window.__nQ = N(); }
+function shareState(){ window.__sheetType = S.sheet; window.__nQ = N(); window.__keys = S.keys; }
 function keyOf(model, q){ return S.keys[model]?.[q-1]?.k || null; }
 
 function merged(st){
@@ -277,6 +277,12 @@ function grade(st){
   if(!st.name) flags.push(window.offlineRead ? 'Type the student’s name (their handwriting is shown below).' : 'Name could not be read. Type it below.');
   if(!st.number) flags.push('Student number could not be read. Type it below.');
   else if(/\?/.test(st.number)) flags.push('A digit of the student number is unclear (shown as ?). Check it below.');
+  else if(!st.manual){
+    const ro = S.roster || {}, others = students.filter(x => x !== st && x.number).map(x => x.number.length);
+    const mode = others.length >= 3 ? [...new Set(others)].sort((p, q) => others.filter(v => v === q).length - others.filter(v => v === p).length)[0] : 0;
+    if(Object.keys(ro).length && !ro[st.number]) flags.push('This student number is not in the class list — check it below.');
+    else if(mode && st.number.length !== mode) flags.push(`The student number has ${st.number.length} digits; most have ${mode}. Check it below.`);
+  }
   if(!st.manual && pagesPer() === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
   for(const p of st.pages) if(p.modelSeen && st.model && p.modelSeen !== st.model) flags.push(`Page ${p.no} looks like model ${p.modelSeen}, but the student is set to model ${st.model}. It may belong to another student.`);
   if(st.orphan) flags.push('A page 2 was scanned with no page 1 before it.');
