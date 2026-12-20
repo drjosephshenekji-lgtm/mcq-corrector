@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MCQ sheet corrector</title>
 <meta name="claude:search" content="A tool that marks multiple-choice exam sheets from camera photos. The teacher sets the answer keys for two exam models, photographs each answer sheet, and the tool reads the circled answers, the handwritten name and number, scores each student and flags unclear or double answers for review. Results export as a CSV file. Also called an OMR scanner or bubble sheet grader.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d3f);--ink:light-dark(#0b1630,#e8ecf6);--mute:light-dark(#5a6683,#9aa6c4);--line:light-dark(#d6dceb,#22335e);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0b7a4b,#4fd39a);--warn:light-dark(#b45f00,#ffb547);--bad:light-dark(#c4122f,#ff6b81)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -191,7 +189,9 @@ dialog::backdrop{background:rgba(5,10,30,.6)}
 <dialog id="ask"><div class="db"><p id="askText" style="margin-top:0"></p><div class="row" style="justify-content:flex-end"><button id="askNo">Cancel</button><button class="pri" id="askYes">Yes</button></div></div></dialog>
 
 <script src="jszip.min.js"></script>
-<script src="shim.js"></script>
+<script src="opencv.js" async></script>
+<script src="omr.js"></script>
+<script src="offline.js"></script>
 <script>
 {
 const BUILTIN = {"A": [{"k": "B", "o": ["35–45%", "55–65%", "أكثر من 90%", "7–8%"], "s": "يشكّل حجم البلازما من الحجم الكلي للدم نسبةً تقارب:"}, {"k": "D", "o": ["15–20%", "35–45%", "55–65%", "7–8%"], "s": "يشكّل الدم من وزن الجسم نسبةً تقارب:"}, {"k": "B", "o": ["أقل من 50%", "أكثر من 90%", "نحو 35–45%", "نحو 55%"], "s": "يشكّل الماء من مكونات البلازما نسبةً:"}, {"k": "C", "o": ["يُحضَّر في أنبوب يحوي مانع تخثر", "يحتوي على جميع عوامل التخثر", "لا يحتوي على الفيبرينوجين لاستهلاكه في التخثر", "يُثفَّل فورًا دون انتظار التخثر"], "s": "يختلف المصل (Serum) عن البلازما (Plasma) بأنه:"}, {"k": "B", "o": ["EDTA", "سيترات الصوديوم 3.2%", "ليثيوم هيبارين", "فلوريد الصوديوم"], "s": "الأنبوب المناسب لإجراء فحوص التخثر (PT وPTT والفيبرينوجين) هو الأنبوب الحاوي على:"}, {"k": "C", "o": ["بلازما على ليثيوم هيبارين", "مصل في أنبوب جل فاصل", "دم كامل على سيترات الصوديوم 3.8%", "دم كامل على سيترات الصوديوم 3.2%"], "s": "يُستخدم لقياس سرعة تثفل الكريات الحمراء (ESR):"}, {"k": "A", "o": ["البوتاسيوم ونازعة هيدروجين اللاكتات (LDH)", "الصوديوم والألبومين", "الغلوكوز والكوليسترول", "الفيبرينوجين والصفيحات"], "s": "يؤدي انحلال عينة الدم (Hemolysis) إلى ارتفاع كاذب خاصةً في:"}, {"k": "D", "o": ["60 دقيقة بسرعة 3000 دورة/دقيقة", "دقيقة واحدة بسرعة 500 دورة/دقيقة", "30 دقيقة بسرعة 10000 دورة/دقيقة", "5 دقائق بسرعة 3000 دورة/دقيقة"], "s": "ظروف الثفالة المعتادة لتجنّب انحلال العينة هي:"}, {"k": "A", "o": ["15–30 دقيقة", "1–2 دقيقة", "3–4 ساعات", "24 ساعة"], "s": "لتحضير المصل يُترك الدم ليتخثر طبيعيًا قبل التثفيل مدة:"}, {"k": "C", "o": ["15 دقيقة", "ساعة واحدة", "24 ساعة", "أسبوع"], "s": "يحافظ فلوريد الصوديوم على ثبات تركيز الغلوكوز في العينة مدةً تصل إلى:"}, {"k": "A", "o": ["ساعة واحدة من السحب", "يومين من السحب", "24 ساعة من السحب", "أسبوع من السحب"], "s": "إذا لم يُستخدم الفلوريد، يُفضَّل فصل المصل أو البلازما عن الخلايا خلال:"}, {"k": "D", "o": ["126 ملغ/دل أو أكثر", "100–125 ملغ/دل", "140–199 ملغ/دل", "أقل من 100 ملغ/دل"], "s": "القيمة المرجعية لسكر الدم الصيامي الطبيعي هي:"}, {"k": "B", "o": ["تشخيص السكري", "مرحلة ما قبل السكري (اضطراب السكر الصيامي)", "طبيعي", "نقص سكر الدم"], "s": "مريض قيمة سكره الصيامي 112 ملغ/دل، تُصنَّف حالته على أنها:"}, {"k": "D", "o": ["أقل من 100 ملغ/دل", "بين 100 و125 ملغ/دل", "بين 70 و99 ملغ/دل", "126 ملغ/دل أو أكثر"], "s": "يُشخَّص داء السكري إذا كانت قيمة سكر الدم الصيامي:"}, {"k": "C", "o": ["6 ملغ/دل", "50 ملغ/دل", "100 ملغ/دل", "200 ملغ/دل"], "s": "تركيز محلول المعايرة القياسي (Standard) للغلوكوز في المثال المعتمد هو:"}, {"k": "B", "o": ["تخثر العينة", "نتائج أقل من القيمة الحقيقية", "عدم أي تأثير في النتيجة", "نتائج أعلى من القيمة الحقيقية"], "s": "وجود حمض الأسكوربيك (فيتامين C) في العينة عند معايرة الغلوكوز لونيًا يؤدي إلى:"}, {"k": "A", "o": ["درجة 37°م لمدة 5–10 دقائق", "درجة 4°م لمدة ساعة", "درجة 56°م لمدة 30 دقيقة", "حرارة الغرفة لمدة 24 ساعة"], "s": "ظروف التحضين المعتمدة في المعايرة اليدوية للغلوكوز هي:"}, {"k": "A", "o": ["مرتبطة بالبروتينات الشحمية (Lipoproteins)", "مرتبطة بالهيموغلوبين", "داخل الصفيحات الدموية", "ذائبة بحرية في الماء"], "s": "تنتقل الشحميات في بلازما الدم:"}, {"k": "C", "o": ["50 ملغ/دل", "2 ملغ/دل", "200 ملغ/دل", "100 ملغ/دل"], "s": "تركيز العياري (Standard) المستخدم في معايرة الشحوم الثلاثية هو:"}, {"k": "D", "o": ["أن تكون بلازما على سيترات الصوديوم", "أن تُسحب بعد وجبة دسمة مباشرةً", "أن تكون دمًا كاملًا على EDTA", "أن تكون مصلًا مسحوبًا بعد صيام"], "s": "الشرط الأساسي لعينة تحليل الشحميات (وخاصة الشحوم الثلاثية) هو:"}, {"k": "C", "o": ["15–20 غ/ل", "100–125 غ/ل", "60–80 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للبروتين الكلي في المصل هي:"}, {"k": "D", "o": ["60–80 غ/ل", "100–150 غ/ل", "2.5–7 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للألبومين في المصل هي:"}, {"k": "A", "o": ["شهر", "سنة", "24 ساعة فقط", "ساعة واحدة"], "s": "يبقى البروتين الكلي والألبومين ثابتين في المصل المحفوظ في البراد (2–8°م) مدة:"}, {"k": "B", "o": ["فرط تناول البروتين", "أمراض الكبد أو سوء التغذية", "الورم النقوي المتعدد", "التجفاف الشديد"], "s": "قد يدل انخفاض الألبومين في المصل على:"}, {"k": "B", "o": ["1.5–2.5 ملغ/دل", "0.6–1.3 ملغ/دل", "2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل الرجال هي:"}, {"k": "C", "o": ["2.5–5.7 ملغ/دل", "0.6–1.3 ملغ/دل", "0.5–0.9 ملغ/دل", "0.1–0.3 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل النساء هي:"}, {"k": "A", "o": ["2.5–7 ملغ/دل", "0.6–1.3 ملغ/دل", "15–20 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل الرجال هي:"}, {"k": "D", "o": ["2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل", "7–10 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل النساء هي:"}, {"k": "B", "o": ["0.6–1.3 ملغ/دل", "15–20 ملغ/دل", "2.5–7 ملغ/دل", "60–80 ملغ/دل"], "s": "القيمة المرجعية للبولة (Urea) في المصل وفق المقرر هي:"}, {"k": "A", "o": ["الغلوكوز والبروتين", "الصوديوم والبوتاسيوم", "الكوليسترول والشحوم الثلاثية", "الفيبرينوجين والصفيحات"], "s": "تُعدّ طريقة جافيه (Jaffe) لمعايرة الكرياتينين طريقةً غير نوعية لأنه يتداخل معها:"}], "B": [{"k": "D", "o": ["مرتبطة بالهيموغلوبين", "ذائبة بحرية في الماء", "داخل الصفيحات الدموية", "مرتبطة بالبروتينات الشحمية (Lipoproteins)"], "s": "تنتقل الشحميات في بلازما الدم:"}, {"k": "B", "o": ["أسبوع من السحب", "ساعة واحدة من السحب", "24 ساعة من السحب", "يومين من السحب"], "s": "إذا لم يُستخدم الفلوريد، يُفضَّل فصل المصل أو البلازما عن الخلايا خلال:"}, {"k": "C", "o": ["0.1–0.3 ملغ/دل", "0.6–1.3 ملغ/دل", "0.5–0.9 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل النساء هي:"}, {"k": "A", "o": ["أمراض الكبد أو سوء التغذية", "الورم النقوي المتعدد", "التجفاف الشديد", "فرط تناول البروتين"], "s": "قد يدل انخفاض الألبومين في المصل على:"}, {"k": "C", "o": ["أن تُسحب بعد وجبة دسمة مباشرةً", "أن تكون بلازما على سيترات الصوديوم", "أن تكون مصلًا مسحوبًا بعد صيام", "أن تكون دمًا كاملًا على EDTA"], "s": "الشرط الأساسي لعينة تحليل الشحميات (وخاصة الشحوم الثلاثية) هو:"}, {"k": "A", "o": ["60–80 غ/ل", "100–125 غ/ل", "15–20 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للبروتين الكلي في المصل هي:"}, {"k": "B", "o": ["مصل في أنبوب جل فاصل", "دم كامل على سيترات الصوديوم 3.8%", "بلازما على ليثيوم هيبارين", "دم كامل على سيترات الصوديوم 3.2%"], "s": "يُستخدم لقياس سرعة تثفل الكريات الحمراء (ESR):"}, {"k": "C", "o": ["عدم أي تأثير في النتيجة", "تخثر العينة", "نتائج أقل من القيمة الحقيقية", "نتائج أعلى من القيمة الحقيقية"], "s": "وجود حمض الأسكوربيك (فيتامين C) في العينة عند معايرة الغلوكوز لونيًا يؤدي إلى:"}, {"k": "D", "o": ["15–20%", "55–65%", "35–45%", "7–8%"], "s": "يشكّل الدم من وزن الجسم نسبةً تقارب:"}, {"k": "D", "o": ["100–150 غ/ل", "2.5–7 غ/ل", "60–80 غ/ل", "35–50 غ/ل"], "s": "القيمة المرجعية للألبومين في المصل هي:"}, {"k": "A", "o": ["100 ملغ/دل", "6 ملغ/دل", "50 ملغ/دل", "200 ملغ/دل"], "s": "تركيز محلول المعايرة القياسي (Standard) للغلوكوز في المثال المعتمد هو:"}, {"k": "B", "o": ["سنة", "شهر", "24 ساعة فقط", "ساعة واحدة"], "s": "يبقى البروتين الكلي والألبومين ثابتين في المصل المحفوظ في البراد (2–8°م) مدة:"}, {"k": "C", "o": ["يُثفَّل فورًا دون انتظار التخثر", "يُحضَّر في أنبوب يحوي مانع تخثر", "لا يحتوي على الفيبرينوجين لاستهلاكه في التخثر", "يحتوي على جميع عوامل التخثر"], "s": "يختلف المصل (Serum) عن البلازما (Plasma) بأنه:"}, {"k": "B", "o": ["60–80 ملغ/دل", "15–20 ملغ/دل", "2.5–7 ملغ/دل", "0.6–1.3 ملغ/دل"], "s": "القيمة المرجعية للبولة (Urea) في المصل وفق المقرر هي:"}, {"k": "A", "o": ["5 دقائق بسرعة 3000 دورة/دقيقة", "دقيقة واحدة بسرعة 500 دورة/دقيقة", "30 دقيقة بسرعة 10000 دورة/دقيقة", "60 دقيقة بسرعة 3000 دورة/دقيقة"], "s": "ظروف الثفالة المعتادة لتجنّب انحلال العينة هي:"}, {"k": "A", "o": ["15–30 دقيقة", "24 ساعة", "3–4 ساعات", "1–2 دقيقة"], "s": "لتحضير المصل يُترك الدم ليتخثر طبيعيًا قبل التثفيل مدة:"}, {"k": "D", "o": ["الصوديوم والألبومين", "الغلوكوز والكوليسترول", "الفيبرينوجين والصفيحات", "البوتاسيوم ونازعة هيدروجين اللاكتات (LDH)"], "s": "يؤدي انحلال عينة الدم (Hemolysis) إلى ارتفاع كاذب خاصةً في:"}, {"k": "A", "o": ["سيترات الصوديوم 3.2%", "فلوريد الصوديوم", "EDTA", "ليثيوم هيبارين"], "s": "الأنبوب المناسب لإجراء فحوص التخثر (PT وPTT والفيبرينوجين) هو الأنبوب الحاوي على:"}, {"k": "C", "o": ["126 ملغ/دل أو أكثر", "100–125 ملغ/دل", "أقل من 100 ملغ/دل", "140–199 ملغ/دل"], "s": "القيمة المرجعية لسكر الدم الصيامي الطبيعي هي:"}, {"k": "B", "o": ["درجة 56°م لمدة 30 دقيقة", "درجة 37°م لمدة 5–10 دقائق", "حرارة الغرفة لمدة 24 ساعة", "درجة 4°م لمدة ساعة"], "s": "ظروف التحضين المعتمدة في المعايرة اليدوية للغلوكوز هي:"}, {"k": "D", "o": ["تشخيص السكري", "طبيعي", "نقص سكر الدم", "مرحلة ما قبل السكري (اضطراب السكر الصيامي)"], "s": "مريض قيمة سكره الصيامي 112 ملغ/دل، تُصنَّف حالته على أنها:"}, {"k": "C", "o": ["أقل من 100 ملغ/دل", "بين 70 و99 ملغ/دل", "126 ملغ/دل أو أكثر", "بين 100 و125 ملغ/دل"], "s": "يُشخَّص داء السكري إذا كانت قيمة سكر الدم الصيامي:"}, {"k": "A", "o": ["2.5–5.7 ملغ/دل", "0.5–0.9 ملغ/دل", "2.5–7 ملغ/دل", "7–10 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل النساء هي:"}, {"k": "D", "o": ["100 ملغ/دل", "50 ملغ/دل", "2 ملغ/دل", "200 ملغ/دل"], "s": "تركيز العياري (Standard) المستخدم في معايرة الشحوم الثلاثية هو:"}, {"k": "C", "o": ["35–45%", "أكثر من 90%", "55–65%", "7–8%"], "s": "يشكّل حجم البلازما من الحجم الكلي للدم نسبةً تقارب:"}, {"k": "B", "o": ["نحو 35–45%", "أكثر من 90%", "نحو 55%", "أقل من 50%"], "s": "يشكّل الماء من مكونات البلازما نسبةً:"}, {"k": "B", "o": ["0.6–1.3 ملغ/دل", "2.5–7 ملغ/دل", "15–20 ملغ/دل", "2.5–5.7 ملغ/دل"], "s": "القيمة المرجعية لحمض البول في مصل الرجال هي:"}, {"k": "D", "o": ["أسبوع", "ساعة واحدة", "15 دقيقة", "24 ساعة"], "s": "يحافظ فلوريد الصوديوم على ثبات تركيز الغلوكوز في العينة مدةً تصل إلى:"}, {"k": "A", "o": ["0.6–1.3 ملغ/دل", "1.5–2.5 ملغ/دل", "2.5–7 ملغ/دل", "0.5–0.9 ملغ/دل"], "s": "القيمة المرجعية للكرياتينين في مصل الرجال هي:"}, {"k": "B", "o": ["الكوليسترول والشحوم الثلاثية", "الغلوكوز والبروتين", "الفيبرينوجين والصفيحات", "الصوديوم والبوتاسيوم"], "s": "تُعدّ طريقة جافيه (Jaffe) لمعايرة الكرياتينين طريقةً غير نوعية لأنه يتداخل معها:"}]};
@@ -203,6 +203,7 @@ const L = ['A','B','C','D'];
 let S = {pages:2, fullMark:30, passMark:15, quality:'complex', keys:JSON.parse(JSON.stringify(BUILTIN))};
 let students = [];          // {id,seq,name,number,model,pages:[page],over:{},ack:false,created}
 const imgs = new Map();     // pageId -> object URL (this session only)
+const prevs = new Map();    // pageId -> picture of the reading (offline mode)
 let pending = null;         // id of student waiting for page 2
 let seqNo = 0, nextAssign = 1;
 const results = new Map();  // seq -> {pid, r, err, blob}
@@ -261,8 +262,8 @@ function grade(st){
     if(v && st.model && v === keyOf(st.model, q)) score++;
   }
   const flags = [];
-  if(!st.model) flags.push('Exam model (A or B) could not be read. Choose it below.');
-  if(!st.name) flags.push('Name could not be read. Type it below.');
+  if(!st.model) flags.push('Exam model (A or B) was not recognised. Choose it below.');
+  if(!st.name) flags.push(window.offlineRead ? 'Type the student’s name (their handwriting is shown below).' : 'Name could not be read. Type it below.');
   if(!st.number) flags.push('Student number could not be read. Type it below.');
   if(!st.manual && S.pages === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
   for(const p of st.pages) if(p.modelSeen && st.model && p.modelSeen !== st.model) flags.push(`Page ${p.no} looks like model ${p.modelSeen}, but the student is set to model ${st.model}. It may belong to another student.`);
@@ -311,6 +312,7 @@ Rules:
 - Write notes in English, short.`;
 }
 async function readPage(blob){
+  if(window.offlineRead) return await window.offlineRead(blob);
   if(!sample) throw {code:'no_sample', message:'Reading by Claude is not available here.'};
   const opts = {images:[blob], modelTier:S.quality};
   let tries = 0;
@@ -377,7 +379,8 @@ function newStudent(){
   return {id:Math.random().toString(36).slice(2,10), seq:students.reduce((m, s) => Math.max(m, s.seq), 0) + 1, name:'', number:'', model:null, pages:[], over:{}, ack:false, created:Date.now()};
 }
 function place(pid, r, c){
-  if(!r || r.is_exam_page === false){ c.state = 'Not an answer sheet — skipped'; c.bad = true; return; }
+  if(!r || r.is_exam_page === false){ c.state = r && r.reason ? r.reason : 'Not an answer sheet — skipped'; c.bad = true; return; }
+  if(r.previewUrl) prevs.set(pid, r.previewUrl);
   let st;
   const isFirst = S.pages === 1 || r.has_header;
   if(isFirst){
@@ -386,12 +389,15 @@ function place(pid, r, c){
     st.name = r.name ? String(r.name).trim() : '';
     st.number = r.student_number ? String(r.student_number).replace(/\D/g,'') : '';
     st.model = r.model === 'A' || r.model === 'B' ? r.model : null;
+    if(r.nameImg) st.nameImg = r.nameImg;
     st.pages.push(pageFrom(pid, r, 1));
     if(S.pages === 2) pending = st.id;
   } else {
     st = pending && students.find(s => s.id === pending);
     if(!st){ st = newStudent(); st.orphan = true; students.push(st); st.model = r.model === 'A' || r.model === 'B' ? r.model : null; }
-    st.pages.push(pageFrom(pid, r, 2));
+    const pg2 = pageFrom(pid, r, 2);
+    if(r.relative){ const off = Math.max(0, ...st.pages.flatMap(p => p.questions.map(x => x.q))); pg2.questions.forEach(x => x.q += off); }
+    st.pages.push(pg2);
     if(!st.model && st.pages[1].modelSeen) st.model = st.pages[1].modelSeen;
     pending = null;
   }
@@ -466,7 +472,7 @@ async function capture(g){
 function drawCue(){
   let t, s;
   const p = pending && students.find(x => x.id === pending);
-  if(p){ t = `Now page 2 of ${p.name || 'this student'}`; s = p.number ? 'Number ' + p.number : 'Flip the sheet.'; }
+  if(p){ t = `Now page 2 of ${p.name || (p.number ? 'student ' + p.number : 'this student')}`; s = p.number ? 'Number ' + p.number : 'Flip the sheet.'; }
   else if(running || waitQ.length){ t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = `${running + waitQ.length} page(s) being read…`; }
   else { t = S.pages === 2 ? 'Show page 1 of the next student' : 'Show the next sheet'; s = 'Hold the sheet flat inside the frame. It is captured when steady.'; }
   if(running || waitQ.length || results.size){ if(!p && S.pages === 2 && caps[0] && !caps[0].who && !caps[0].bad) s = 'Wait for the last page to be read before page 2…'; }
@@ -474,7 +480,7 @@ function drawCue(){
 }
 function drawQueue(){
   const box = $('queue');
-  box.innerHTML = caps.slice(0, 8).map(c => `<div class="qi"><img src="${imgs.get(c.pid) || ''}" alt=""><div><b class="${c.bad ? 'c-warn' : ''}">${esc(c.state)}</b><span>Capture ${c.seq}</span>${c.retry ? ` <button data-retry="${c.seq}" style="min-height:36px">Try again</button>` : ''}${c.who ? ` <button data-open="${esc(c.who)}" style="min-height:36px">Open</button>` : ''}</div></div>`).join('');
+  box.innerHTML = caps.slice(0, 8).map(c => `<div class="qi"><img src="${prevs.get(c.pid) || imgs.get(c.pid) || ''}" alt=""><div><b class="${c.bad ? 'c-warn' : ''}">${esc(c.state)}</b><span>Capture ${c.seq}</span>${c.retry ? ` <button data-retry="${c.seq}" style="min-height:36px">Try again</button>` : ''}${c.who ? ` <button data-open="${esc(c.who)}" style="min-height:36px">Open</button>` : ''}</div></div>`).join('');
   $('qStat').textContent = caps.length ? `${caps.length} page(s) captured · ${running + waitQ.length} reading` : 'Nothing scanned yet.';
   drawCue();
 }
@@ -492,7 +498,7 @@ function drawResults(){
   $('list').innerHTML = rows.map(([s, g]) => `
    <button class="st ${g.review ? 'flag' : ''}" data-open="${esc(s.id)}">
     <span class="n">${s.seq}</span>
-    <span><span class="nm ar" dir="auto">${esc(s.name || 'Name not read')}</span><span class="meta" style="display:block">${esc(s.number || 'No number')} · Model ${esc(s.model || '?')} · ${s.manual ? 'entered by hand' : s.pages.length + ' page(s)'}${Object.keys(s.over).length && !s.manual ? ' · ' + Object.keys(s.over).length + ' edited' : ''}${g.review ? ` · <span class="c-warn">${g.need.length ? g.need.length + ' question(s) to check' : 'check details'}</span>` : ''}</span></span>
+    <span>${!s.name && s.nameImg ? `<img src="${s.nameImg}" alt="" style="display:block;max-width:100%;height:46px;object-fit:cover;object-position:right top;border-radius:6px">` : `<span class="nm ar" dir="auto">${esc(s.name || 'Name not read')}</span>`}<span class="meta" style="display:block">${esc(s.number || 'No number')} · Model ${esc(s.model || '?')} · ${s.manual ? 'entered by hand' : s.pages.length + ' page(s)'}${Object.keys(s.over).length && !s.manual ? ' · ' + Object.keys(s.over).length + ' edited' : ''}${g.review ? ` · <span class="c-warn">${g.need.length ? g.need.length + ' question(s) to check' : 'check details'}</span>` : ''}</span></span>
     <span class="sc">${g.mark}<small>${g.score}/${g.n} correct</small></span>
    </button>`).join('') || `<p class="c-mute">${n ? 'No students need review.' : 'Scanned students appear here.'}</p>`;
 }
@@ -511,7 +517,7 @@ function drawKeys(){
 }
 function drawSetup(){
   document.querySelectorAll('#pagesSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.pages)));
-  $('fullMark').value = S.fullMark; $('passMark').value = S.passMark; $('quality').value = S.quality;
+  $('fullMark').value = S.fullMark; $('passMark').value = S.passMark; if($('quality')) $('quality').value = S.quality;
   drawKeys();
 }
 
@@ -539,12 +545,13 @@ function drawDialog(){
    ${g.flags.length ? `<div class="flags">${g.flags.map(f => `<div>${esc(f)}</div>`).join('')}</div>` : ''}
    ${g.need.length ? `<p class="c-warn" style="margin:0 0 10px;font-weight:600">Choose the answer for the highlighted question(s): ${g.need.join(', ')}</p>` : ''}
    <p class="c-mute" style="margin:0 0 10px;font-size:14px">You can change any answer: tap A, B, C, D or None on its row. Your edits are marked and kept if the page is read again.</p>
+   ${s.nameImg ? `<img src="${s.nameImg}" alt="Name and number as written on the sheet" style="width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px">` : ''}
    <div class="grid2">
     <div class="f" style="margin:0"><label for="eName">Name</label><input id="eName" class="ar" dir="auto" value="${esc(s.name)}"></div>
     <div class="f" style="margin:0"><label for="eNum">Student number</label><input id="eNum" inputmode="numeric" value="${esc(s.number)}"></div>
     <div class="f" style="margin:0"><label for="eModel">Model</label><select id="eModel"><option value="">?</option><option ${s.model === 'A' ? 'selected' : ''}>A</option><option ${s.model === 'B' ? 'selected' : ''}>B</option></select></div>
    </div>
-   <div class="pages">${s.pages.map(p => `<figure>${imgs.get(p.id) ? `<img src="${imgs.get(p.id)}" data-zoom="${p.id}" alt="Page ${p.no}">` : `<div class="c-mute" style="border:1px dashed var(--line);border-radius:8px;padding:20px;font-size:13px">Image not kept after reload</div>`}<figcaption>Page ${p.no}${imgs.get(p.id) ? `<button data-reread="${p.id}" style="min-height:34px">Read again</button>` : ''}</figcaption></figure>`).join('')}</div>
+   <div class="pages">${s.pages.map(p => `<figure>${imgs.get(p.id) ? `<img src="${prevs.get(p.id) || imgs.get(p.id)}" data-zoom="${p.id}" alt="Page ${p.no}">` : `<div class="c-mute" style="border:1px dashed var(--line);border-radius:8px;padding:20px;font-size:13px">Image not kept after reload</div>`}<figcaption>Page ${p.no}${imgs.get(p.id) ? `<button data-reread="${p.id}" style="min-height:34px">Read again</button>` : ''}</figcaption></figure>`).join('')}</div>
    <div class="ans">${qs.join('')}</div>
    <div class="row" style="justify-content:space-between;margin-top:14px">
     <button id="eDel">Delete student</button>
@@ -578,14 +585,18 @@ $('bulk').onchange = async e => {
   for(const f of fs) enqueue(await toJpeg(f)); e.target.value = '';
 };
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button'); if(!t) { const z = e.target.closest('[data-zoom]'); if(z){ $('zoomImg').src = imgs.get(z.dataset.zoom); $('zoom').showModal(); } return; }
+  const t = e.target.closest('button'); if(!t) { const z = e.target.closest('[data-zoom]'); if(z){ $('zoomImg').src = prevs.get(z.dataset.zoom) || imgs.get(z.dataset.zoom); $('zoom').showModal(); } return; }
   if(t.dataset.open) openStudent(t.dataset.open);
   if(t.dataset.retry){ const c = caps.find(x => x.seq === +t.dataset.retry); if(c && c.retry){ const b = c.retry.blob; c.retry = null; c.state = 'Retrying…'; caps.splice(caps.indexOf(c), 1); enqueue(b); } }
   if(t.dataset.pick && cur){ const [q, v] = t.dataset.pick.split(':'); if(v === 'undo') delete cur.over[q]; else cur.over[q] = v; saveStudent(cur); drawDialog(); drawResults(); }
   if(t.dataset.reread && cur){
     const p = cur.pages.find(x => x.id === t.dataset.reread); t.disabled = true; t.textContent = 'Reading…';
     try { const blob = await (await fetch(imgs.get(p.id))).blob(); const r = await readPage(blob);
-      const np = pageFrom(p.id, r, p.no); Object.assign(p, np);
+      if(r.is_exam_page === false) throw new Error(r.reason || 'not read');
+      if(r.previewUrl) prevs.set(p.id, r.previewUrl);
+      const np = pageFrom(p.id, r, p.no);
+      if(r.relative && p.no === 2){ const off = Math.max(0, ...cur.pages[0].questions.map(x => x.q)); np.questions.forEach(x => x.q += off); }
+      Object.assign(p, np);
       if(p.no === 1){ if(r.name) cur.name = String(r.name).trim(); if(r.student_number) cur.number = String(r.student_number).replace(/\D/g,''); if(np.modelSeen) cur.model = np.modelSeen; }
       saveStudent(cur); drawDialog(); drawResults();
     } catch(err){ t.textContent = 'Failed — try again'; t.disabled = false; }
@@ -668,20 +679,17 @@ async function parseDocx(file){
 
 /* ---------- Android app extras ---------- */
 if(window.AndroidBridge){
-  $('apiBox').classList.remove('hide');
+  $('apiBox').remove(); $('quality').closest('.f').remove();
+  window.offlineReady?.().then(() => { if(!stream) $('camMsg').textContent = 'Reader ready — works offline. Start the live camera, then hold each page up to it.'; }).catch(e => { $('camMsg').textContent = e.message; });
   $('snapBtn').classList.add('hide');
-  $('camMsg').textContent = 'Start the live camera, then hold each page up to it.';
-  const keyMsg = () => $('apiMsg').textContent = AndroidBridge.hasKey() ? 'Key saved on this phone. Paste a new one to replace it.' : 'Needed to read the sheets. Get one at console.anthropic.com. It stays on this phone.';
-  keyMsg();
-  $('apiKey').addEventListener('change', e => { if(e.target.value.trim()){ AndroidBridge.setKey(e.target.value.trim()); e.target.value = ''; keyMsg(); } });
-  if(!AndroidBridge.hasKey()) setTimeout(() => $('t-set').click(), 0);
+  $('camMsg').textContent = 'Starting the sheet reader…';
 }
 
 /* ---------- start ---------- */
 drawSetup(); drawQueue(); drawResults();
 (async () => {
   sample = await use('sample');
-  if(!sample){ $('camMsg').textContent = 'Page reading by Claude is not available in this view. Open this app on claude.ai while signed in.'; }
+  if(!sample && !window.offlineRead){ $('camMsg').textContent = 'Page reading by Claude is not available in this view. Open this app on claude.ai while signed in.'; }
   db = await use('db');
   const user = await use('user');
   try { uid = user ? await user.id() : null; } catch(e){ uid = null; }

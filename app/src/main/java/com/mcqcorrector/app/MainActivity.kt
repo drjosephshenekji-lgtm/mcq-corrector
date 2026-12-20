@@ -8,6 +8,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,12 +29,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -146,54 +148,30 @@ class MainActivity : AppCompatActivity() {
     private fun callJs(script: String) = runOnUiThread { web.evaluateJavascript(script, null) }
 
     inner class Bridge {
-        private val prefs = getSharedPreferences("mcq", Context.MODE_PRIVATE)
+        private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
+        /** Reads printed and handwritten Latin letters and digits on the phone (no internet).
+         *  The answer comes back through window.__ocrDone(id, json). */
         @JavascriptInterface
-        fun hasKey(): Boolean = (prefs.getString("api_key", "") ?: "").isNotEmpty()
-
-        @JavascriptInterface
-        fun setKey(key: String) {
-            prefs.edit().putString("api_key", key.trim()).apply()
-        }
-
-        /** Sends one page image to Claude; the answer comes back through window.__askDone(id, status, body). */
-        @JavascriptInterface
-        fun ask(id: String, prompt: String, imageBase64: String, model: String) {
-            val key = prefs.getString("api_key", "") ?: ""
-            thread {
-                var status = 0
-                var body: String
-                try {
-                    if (key.isEmpty()) {
-                        status = -1; body = "no key"
-                    } else {
-                        val content = JSONArray()
-                            .put(JSONObject().put("type", "image").put("source",
-                                JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", imageBase64)))
-                            .put(JSONObject().put("type", "text").put("text", prompt))
-                        val req = JSONObject()
-                            .put("model", model)
-                            .put("max_tokens", 8000)
-                            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-                        val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
-                        conn.requestMethod = "POST"
-                        conn.connectTimeout = 30000
-                        conn.readTimeout = 180000
-                        conn.doOutput = true
-                        conn.setRequestProperty("content-type", "application/json")
-                        conn.setRequestProperty("x-api-key", key)
-                        conn.setRequestProperty("anthropic-version", "2023-06-01")
-                        conn.outputStream.use { it.write(req.toString().toByteArray(Charsets.UTF_8)) }
-                        status = conn.responseCode
-                        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-                        body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                        conn.disconnect()
+        fun ocr(id: String, imageBase64: String) {
+            val qid = JSONObject.quote(id)
+            try {
+                val bytes = Base64.decode(imageBase64, Base64.DEFAULT)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp == null) { callJs("window.__ocrDone($qid,'null')"); return }
+                recognizer.process(InputImage.fromBitmap(bmp, 0))
+                    .addOnSuccessListener { t ->
+                        val arr = JSONArray()
+                        for (block in t.textBlocks) for (line in block.lines) {
+                            val els = JSONArray()
+                            for (e in line.elements) els.put(JSONObject().put("text", e.text))
+                            arr.put(JSONObject().put("text", line.text).put("elements", els))
+                        }
+                        callJs("window.__ocrDone($qid,${JSONObject.quote(arr.toString())})")
                     }
-                } catch (e: Exception) {
-                    status = 0
-                    body = e.message ?: "network error"
-                }
-                callJs("window.__askDone(${JSONObject.quote(id)},$status,${JSONObject.quote(body)})")
+                    .addOnFailureListener { callJs("window.__ocrDone($qid,'null')") }
+            } catch (e: Exception) {
+                callJs("window.__ocrDone($qid,'null')")
             }
         }
 
