@@ -21,8 +21,17 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace
+          set -o pipefail
+          ./gradlew assembleRelease --console=plain 2>&1 | tee build.log
           cp app/build/outputs/apk/release/app-release.apk MCQ-Corrector.apk
+      - name: Save the build log if the build failed
+        if: failure()
+        run: |
+          mkdir /tmp/log && grep -E "^e: |error:|What went wrong|FAILED|Caused by|> " build.log | head -150 > /tmp/log/errors.txt || true
+          tail -200 build.log > /tmp/log/tail.txt
+          cd /tmp/log && git init -q -b build-log && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "Build log ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" build-log
       - uses: actions/upload-artifact@v4
         with:
           name: MCQ-Corrector-APK

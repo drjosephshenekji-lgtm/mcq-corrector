@@ -121,8 +121,8 @@ main{max-width:1100px;margin:auto;padding:16px}
   <div class="stat"><b id="sPass">–</b><span>at or above pass mark</span></div>
  </div>
  <div class="bar">
-  <div class="row"><label><input type="checkbox" id="onlyFlag" style="min-height:auto;width:20px;height:20px"> Only students needing review</label></div>
-  <div class="row"><button class="pri" id="csvBtn">Download CSV</button><button id="csvCopy">Copy CSV</button></div>
+  <div class="row"><input id="find" type="search" placeholder="Search name or number" style="width:220px"><select id="sortBy" aria-label="Sort"><option value="seq">Scan order</option><option value="name">Name</option><option value="number">Student number</option><option value="markD">Mark, high to low</option><option value="markA">Mark, low to high</option></select><label><input type="checkbox" id="onlyFlag" style="min-height:auto;width:20px;height:20px"> Needs review only</label></div>
+  <div class="row"><button id="addManual">Add student by hand</button><button class="pri" id="csvBtn">Download CSV</button><button id="csvCopy">Copy CSV</button></div>
  </div>
  <p id="csvMsg" class="c-mute" style="margin:-4px 0 10px;font-size:14px"></p>
  <div class="list" id="list"></div>
@@ -146,7 +146,7 @@ main{max-width:1100px;margin:auto;padding:16px}
   <div class="f"><label for="fullMark">Full mark</label><input id="fullMark" type="number" min="1" step="1" inputmode="numeric"></div>
   <div class="f"><label for="passMark">Pass mark</label><input id="passMark" type="number" min="0" step="1" inputmode="numeric"></div>
   <div class="f"><label for="quality">Reading accuracy</label><select id="quality"><option value="complex">Highest (slower, recommended)</option><option value="default">Standard (faster)</option></select></div>
-  <div class="f hide" id="apiBox"><label for="apiKey">Anthropic API key</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><span class="c-mute" style="font-size:13px" id="apiMsg">Needed to read the sheets. Get one at console.anthropic.com. It stays on this phone.</span></div>
+  <div class="f hide" id="apiBox"><label for="apiKey">Anthropic API key</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><span class="c-mute" style="font-size:13px" id="apiMsg"></span></div>
   <div class="f"><span class="lb">Session</span><div class="row"><button id="clearAll">Delete all scanned students</button></div></div>
   <p class="c-mute" style="font-size:14px;margin:0" id="saveState"></p>
  </div>
@@ -169,13 +169,13 @@ dialog::backdrop{background:rgba(5,10,30,.6)}
 .grid2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
 @media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .ans{display:grid;gap:6px}
-.ar1{display:grid;grid-template-columns:34px 64px minmax(0,1fr);gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
+.ar1{display:grid;grid-template-columns:28px 40px minmax(0,1fr);gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
 .ar1.need{border:2px solid var(--warn);background:light-dark(#fff8ee,#231c0c)}
 .ar1 .q{font-weight:700}
 .ar1 .v{font:700 18px "Red Hat Display"}
 .ar1 .x{font-size:13px;color:var(--mute)}
 .pick{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
-.pick button{min-height:40px;min-width:44px;padding:0 10px}
+.pick button{min-height:40px;min-width:40px;padding:0 8px}
 .pick button[aria-pressed=true]{background:var(--band);color:#fff}
 .pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .pages figure{margin:0}
@@ -264,12 +264,12 @@ function grade(st){
   if(!st.model) flags.push('Exam model (A or B) could not be read. Choose it below.');
   if(!st.name) flags.push('Name could not be read. Type it below.');
   if(!st.number) flags.push('Student number could not be read. Type it below.');
-  if(S.pages === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
+  if(!st.manual && S.pages === 2 && st.pages.length < 2) flags.push('Only one page was scanned for this student.');
   for(const p of st.pages) if(p.modelSeen && st.model && p.modelSeen !== st.model) flags.push(`Page ${p.no} looks like model ${p.modelSeen}, but the student is set to model ${st.model}. It may belong to another student.`);
   if(st.orphan) flags.push('A page 2 was scanned with no page 1 before it.');
   if(dup.length) flags.push('Questions read twice (two scans of the same page?): ' + [...new Set(dup)].join(', '));
   const missing = need.filter(q => !a[q] && st.over[q] === undefined);
-  if(missing.length) flags.push('Questions not found on the scanned pages: ' + compact(missing));
+  if(missing.length && !st.manual) flags.push('Questions not found on the scanned pages: ' + compact(missing));
   for(const p of st.pages) if(p.issues) flags.push(`Page ${p.no}: ${p.issues}`);
   if(st.number){ const same = students.filter(s => s !== st && s.number && s.number === st.number); if(same.length) flags.push('Another sheet has the same student number.'); }
   const unresolved = need.filter(q => a[q]);
@@ -485,11 +485,14 @@ function drawResults(){
   $('sAvg').textContent = n ? (Math.round(sum / n * 10) / 10) + ' / ' + S.fullMark : '–';
   $('sPass').textContent = n ? pass : '–';
   $('hdrSum').textContent = `${n} student${n === 1 ? '' : 's'}` + (need ? ` · ${need} to review` : '');
-  const only = $('onlyFlag').checked;
-  $('list').innerHTML = students.map((s, i) => [s, gs[i]]).filter(([s, g]) => !only || g.review).map(([s, g]) => `
+  const only = $('onlyFlag').checked, term = ($('find').value || '').trim().toLowerCase(), by = $('sortBy').value;
+  const rows = students.map((s, i) => [s, gs[i]]).filter(([s, g]) => (!only || g.review) && (!term || (s.name || '').toLowerCase().includes(term) || (s.number || '').includes(term)));
+  const cmp = {seq:(a, b) => a[0].seq - b[0].seq, name:(a, b) => (a[0].name || '').localeCompare(b[0].name || '', 'ar'), number:(a, b) => (a[0].number || '').localeCompare(b[0].number || '', undefined, {numeric:true}), markD:(a, b) => b[1].mark - a[1].mark, markA:(a, b) => a[1].mark - b[1].mark}[by];
+  rows.sort(cmp);
+  $('list').innerHTML = rows.map(([s, g]) => `
    <button class="st ${g.review ? 'flag' : ''}" data-open="${esc(s.id)}">
     <span class="n">${s.seq}</span>
-    <span><span class="nm ar" dir="auto">${esc(s.name || 'Name not read')}</span><span class="meta" style="display:block">${esc(s.number || 'No number')} · Model ${esc(s.model || '?')} · ${s.pages.length} page(s)${g.review ? ` · <span class="c-warn">${g.need.length ? g.need.length + ' question(s) to check' : 'check details'}</span>` : ''}</span></span>
+    <span><span class="nm ar" dir="auto">${esc(s.name || 'Name not read')}</span><span class="meta" style="display:block">${esc(s.number || 'No number')} · Model ${esc(s.model || '?')} · ${s.manual ? 'entered by hand' : s.pages.length + ' page(s)'}${Object.keys(s.over).length && !s.manual ? ' · ' + Object.keys(s.over).length + ' edited' : ''}${g.review ? ` · <span class="c-warn">${g.need.length ? g.need.length + ' question(s) to check' : 'check details'}</span>` : ''}</span></span>
     <span class="sc">${g.mark}<small>${g.score}/${g.n} correct</small></span>
    </button>`).join('') || `<p class="c-mute">${n ? 'No students need review.' : 'Scanned students appear here.'}</p>`;
 }
@@ -528,12 +531,14 @@ function drawDialog(){
     const shown = g.eff[q] || (o === 'X' ? 'Invalid' : '—');
     const ok = g.eff[q] && g.eff[q] === k;
     const why = x ? ({ok:'', blank:'No answer', multiple:`Two or more marked (${x.marked.join(', ')})`, unclear:'Mark is unclear', changed:'Answer changed'}[x.status] + (x.note ? ' — ' + x.note : '')) : 'Not found on the scans';
-    const pickers = (need || o !== undefined || x?.status !== 'ok') ? `<div class="pick">${[...L, 'X'].map(v => `<button data-pick="${q}:${v}" aria-pressed="${o === v}">${v === 'X' ? 'No mark / invalid' : v}</button>`).join('')}${o !== undefined ? `<button data-pick="${q}:undo">Undo</button>` : ''}</div>` : '';
+    const curV = o !== undefined ? o : (g.eff[q] || (x && x.status === 'blank' ? 'X' : null));
+    const pickers = `<div class="pick">${[...L, 'X'].map(v => `<button data-pick="${q}:${v}" aria-pressed="${curV === v}" aria-label="Question ${q}: ${v === 'X' ? 'no answer' : v}">${v === 'X' ? 'None' : v}</button>`).join('')}${o !== undefined ? `<button data-pick="${q}:undo">Undo my edit</button>` : ''}</div>`;
     qs.push(`<div class="ar1 ${need ? 'need' : ''}"><span class="q">${q}</span><span class="v ${g.eff[q] ? (ok ? 'c-ok' : 'c-bad') : 'c-mute'}">${esc(shown)}</span><span class="x">Key ${esc(k || '?')}${why ? ' · ' + esc(why) : ''}${o !== undefined ? ' · set by you' : ''}${pickers}</span></div>`);
   }
   $('dBody').innerHTML = `
    ${g.flags.length ? `<div class="flags">${g.flags.map(f => `<div>${esc(f)}</div>`).join('')}</div>` : ''}
    ${g.need.length ? `<p class="c-warn" style="margin:0 0 10px;font-weight:600">Choose the answer for the highlighted question(s): ${g.need.join(', ')}</p>` : ''}
+   <p class="c-mute" style="margin:0 0 10px;font-size:14px">You can change any answer: tap A, B, C, D or None on its row. Your edits are marked and kept if the page is read again.</p>
    <div class="grid2">
     <div class="f" style="margin:0"><label for="eName">Name</label><input id="eName" class="ar" dir="auto" value="${esc(s.name)}"></div>
     <div class="f" style="margin:0"><label for="eNum">Student number</label><input id="eNum" inputmode="numeric" value="${esc(s.number)}"></div>
@@ -581,7 +586,6 @@ document.addEventListener('click', async e => {
     const p = cur.pages.find(x => x.id === t.dataset.reread); t.disabled = true; t.textContent = 'Reading…';
     try { const blob = await (await fetch(imgs.get(p.id))).blob(); const r = await readPage(blob);
       const np = pageFrom(p.id, r, p.no); Object.assign(p, np);
-      for(const x of np.questions) delete cur.over[x.q];
       if(p.no === 1){ if(r.name) cur.name = String(r.name).trim(); if(r.student_number) cur.number = String(r.student_number).replace(/\D/g,''); if(np.modelSeen) cur.model = np.modelSeen; }
       saveStudent(cur); drawDialog(); drawResults();
     } catch(err){ t.textContent = 'Failed — try again'; t.disabled = false; }
@@ -608,7 +612,7 @@ document.addEventListener('change', async e => {
   if(el.id === 'fullMark'){ S.fullMark = Math.max(1, +el.value || 30); saveSettings(); drawResults(); }
   if(el.id === 'passMark'){ S.passMark = Math.max(0, +el.value || 0); saveSettings(); drawResults(); }
   if(el.id === 'quality'){ S.quality = el.value; saveSettings(); }
-  if(el.id === 'onlyFlag') drawResults();
+  if(el.id === 'onlyFlag' || el.id === 'sortBy') drawResults();
 });
 $('dClose').onclick = () => $('dlg').close();
 $('zClose').onclick = () => $('zoom').close();
@@ -631,6 +635,12 @@ async function saveCsv(){
   catch(e){ $('csvMsg').textContent = 'The download was not saved. You can use Copy CSV instead.'; }
 }
 $('csvBtn').onclick = saveCsv;
+$('find').addEventListener('input', drawResults);
+$('addManual').onclick = () => {
+  const st = newStudent(); st.manual = true; st.model = 'A';
+  for(let q = 1; q <= N(); q++) st.over[q] = 'X';
+  students.push(st); saveStudent(st); drawResults(); openStudent(st.id);
+};
 $('csvCopy').onclick = async () => { try { await navigator.clipboard.writeText(csv()); $('csvMsg').textContent = 'CSV copied. Paste it into Excel or Google Sheets.'; } catch(e){ $('csvMsg').textContent = 'Copy was blocked by the browser.'; } };
 
 /* ---------- docx key parser ---------- */
